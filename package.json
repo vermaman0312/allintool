@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "predev": "node scripts/copy-pdfjs-assets.mjs",
-    "dev": "concurrently -n web,game -c blue,green \"next dev\" \"tsx watch server/src/index.ts\"",
+    "dev": "next dev",
+    "dev:all": "concurrently -n web,game -c blue,green \"next dev\" \"tsx watch server/src/index.ts\"",
     "dev:web": "next dev",
     "dev:game": "tsx watch server/src/index.ts",
     "prebuild": "node scripts/copy-pdfjs-assets.mjs",
@@ -33,6 +34,7 @@
     "next": "16.5.1",
     "pdf-lib": "1.17.1",
     "pdfjs-dist": "6.5.438",
+    "peerjs": "^1.5.5",
     "radix-ui": "^1.8.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",

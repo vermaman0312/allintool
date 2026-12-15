@@ -1,3 +1,9 @@
+import {
+  deserializeRoom,
+  serializeRoom,
+  type SerializedRoom,
+  type ServerRoom,
+} from "../../engine/room.types";
 import type { Session } from "../../shared/events";
 import type { AnswerSheet, GameRoom, LetterMode } from "../../shared/types";
 
@@ -12,6 +18,7 @@ const KEY = {
   history: "ns:history",
   prefs: "ns:prefs",
   draft: (roundId: string) => `ns:draft:${roundId}`,
+  hostRoom: (roomCode: string) => `ns:host-room:${roomCode.toUpperCase()}`,
 };
 
 const MAX_HISTORY = 15;
@@ -133,3 +140,23 @@ export function deleteHistory(id: string) {
 }
 
 export const clearHistory = () => remove(KEY.history);
+
+/* Host room state (survives host tab refresh in P2P mode) ---------- */
+
+export function saveHostRoom(room: ServerRoom): boolean {
+  return write(KEY.hostRoom(room.roomCode), serializeRoom(room));
+}
+
+export function getHostRoom(roomCode: string): ServerRoom | null {
+  const raw = read<SerializedRoom | null>(KEY.hostRoom(roomCode), null);
+  if (!raw || typeof raw.roomCode !== "string") return null;
+  try {
+    return deserializeRoom(raw);
+  } catch {
+    return null;
+  }
+}
+
+export function forgetHostRoom(roomCode: string) {
+  remove(KEY.hostRoom(roomCode));
+}

@@ -19,6 +19,7 @@
   "include": [
     "src/**/*.ts",
     "tests/**/*.ts",
-    "../src/games/name-sudoku/shared/**/*.ts"
+    "../src/games/name-sudoku/shared/**/*.ts",
+    "../src/games/name-sudoku/engine/**/*.ts"
   ]
 }

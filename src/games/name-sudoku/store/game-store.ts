@@ -7,6 +7,7 @@ import {
   onSocketCreated,
 } from "../services/socket/socket-client";
 import { addHistory, forgetSession, getPrefs } from "../services/storage/storage";
+import { ROOM_CLOSED_EVENT } from "../services/webrtc/peer-room";
 
 export type ConnectionState = "idle" | "connected" | "reconnecting" | "offline";
 
@@ -130,7 +131,7 @@ onSocketCreated((socket) => {
         if (res.ok) return;
         forgetSession(session.roomCode);
         store.getState().setFatal(
-          `${res.error} The game server may have restarted, which ends games in progress.`,
+          `${res.error} The host may have closed this room.`,
         );
       },
     );
@@ -176,6 +177,13 @@ onSocketCreated((socket) => {
   });
 
   socket.on(EV.gameCompleted, () => notify("Game over — see the final results!", "success"));
+
+  socket.on("open-peers", (peerIds) => store.setState({ openPeers: peerIds }));
+  socket.on(ROOM_CLOSED_EVENT, ({ reason }) => {
+    const session = getActiveSession();
+    if (session) forgetSession(session.roomCode);
+    store.getState().setFatal(reason);
+  });
 
   socket.on(EV.rtcConfig, ({ iceServers }) => store.setState({ iceServers }));
   socket.on(EV.rtcSignal, (signal) => signalHandler?.(signal));

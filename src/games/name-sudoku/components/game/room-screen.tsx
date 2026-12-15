@@ -6,9 +6,8 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RefreshCw, ServerCrash } from "lucide-react";
 import { retryConnection, useGameRoom } from "../../hooks/use-game-room";
-import { usePeerMesh } from "../../hooks/use-peer-mesh";
 import { api, disconnectSocket } from "../../services/socket/socket-client";
-import { forgetSession, getSession } from "../../services/storage/storage";
+import { forgetHostRoom, forgetSession, getSession } from "../../services/storage/storage";
 import { useGameStore } from "../../store/game-store";
 import { AnswerSheet } from "../answer-sheet/answer-sheet";
 import { Button, Card, Spinner } from "../common/ui";
@@ -55,7 +54,6 @@ export function RoomScreen() {
   const hasSession = !!code && !!getSession(code);
 
   useGameRoom(code, hasSession);
-  usePeerMesh();
 
   const snapshot = useGameStore((s) => s.snapshot);
   const connection = useGameStore((s) => s.connection);
@@ -66,6 +64,7 @@ export function RoomScreen() {
   async function leave(to = "/games/name-sudoku") {
     await api.leaveRoom();
     forgetSession(code);
+    forgetHostRoom(code);
     disconnectSocket();
     useGameStore.getState().reset();
     router.push(to);
@@ -98,7 +97,7 @@ export function RoomScreen() {
     if (connection === "offline") {
       return (
         <Problem
-          title="Can't reach the game server"
+          title="Can't connect to the room"
           action={
             <Button onClick={retryConnection}>
               <RefreshCw className="size-4" aria-hidden />
@@ -106,7 +105,7 @@ export function RoomScreen() {
             </Button>
           }
         >
-          Make sure the game server is running (<code>npm run dev</code> starts it with the website), then try again.
+          Make sure the host still has this game open and check your internet connection, then try again.
         </Problem>
       );
     }

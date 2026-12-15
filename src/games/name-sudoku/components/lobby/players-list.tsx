@@ -49,7 +49,7 @@ export function PlayersList({
               {statusLabel[p.connectionStatus]}
               {openPeers.includes(p.playerId) && (
                 <span
-                  title="Connected peer-to-peer (WebRTC) for reactions"
+                  title="Connected peer-to-peer (WebRTC)"
                   className="inline-flex items-center gap-0.5 text-primary"
                 >
                   <Zap className="size-3" aria-hidden />
