@@ -11,6 +11,7 @@ import { getConfig, getPlayer, saveConfig, saveSession } from "../../services/st
 import { useGameStore } from "../../store/game-store";
 import { GameLogo } from "../common/game-logo";
 import { Button, Card, ErrorBanner, Field, inputClass } from "../common/ui";
+import { readUserName } from "@/lib/user-name";
 
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
@@ -21,7 +22,7 @@ export function CreateRoomForm() {
   const router = useRouter();
   const saved = getConfig();
   const [gameName, setGameName] = useState(saved.gameName);
-  const [playerName, setPlayerName] = useState(getPlayer().playerName);
+  const [playerName, setPlayerName] = useState(() => getPlayer().playerName || readUserName());
   const [maxPlayers, setMaxPlayers] = useState(saved.maxPlayers);
   const [totalRounds, setTotalRounds] = useState(saved.totalRounds);
   const [errors, setErrors] = useState<Errors>({});

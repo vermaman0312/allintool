@@ -12,6 +12,7 @@ import { getPlayer, getSession, saveSession } from "../../services/storage/stora
 import { useGameStore } from "../../store/game-store";
 import { GameLogo } from "../common/game-logo";
 import { Button, Card, ErrorBanner, Field, inputClass } from "../common/ui";
+import { readUserName } from "@/lib/user-name";
 
 const cleanCode = (v: string) => v.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6);
 
@@ -22,7 +23,7 @@ export function JoinRoomForm() {
   const router = useRouter();
   const params = useSearchParams();
   const [code, setCode] = useState(() => cleanCode(params.get("code") ?? ""));
-  const [playerName, setPlayerName] = useState(getPlayer().playerName);
+  const [playerName, setPlayerName] = useState(() => getPlayer().playerName || readUserName());
   const [errors, setErrors] = useState<Errors>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

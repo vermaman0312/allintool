@@ -44,6 +44,15 @@
   --danger-soft: #fde7e7;
   --stop: #d93636;
   --stop-fg: #ffffff;
+
+  /* Category colours (home page cards, icons, badges). */
+  --tone-brand: #3b4fd8;
+  --tone-video: #e11d58;
+  --tone-audio: #7c3aed;
+  --tone-pdf: #e2560f;
+  --tone-image: #0891b2;
+  --tone-ai: #c026d3;
+  --tone-games: #16a34a;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -80,6 +89,14 @@
     --danger-soft: #3a1d20;
     --stop: #e5484d;
     --stop-fg: #ffffff;
+
+    --tone-brand: #1fc2a0;
+    --tone-video: #fb6f96;
+    --tone-audio: #a78bfa;
+    --tone-pdf: #fb923c;
+    --tone-image: #22d3ee;
+    --tone-ai: #e879f9;
+    --tone-games: #4ade80;
   }
 }
 
@@ -116,6 +133,14 @@
   --danger-soft: #3a1d20;
   --stop: #e5484d;
   --stop-fg: #ffffff;
+
+  --tone-brand: #1fc2a0;
+  --tone-video: #fb6f96;
+  --tone-audio: #a78bfa;
+  --tone-pdf: #fb923c;
+  --tone-image: #22d3ee;
+  --tone-ai: #e879f9;
+  --tone-games: #4ade80;
 }
 
 @theme inline {
@@ -148,6 +173,56 @@
   --color-danger-soft: var(--danger-soft);
   --color-stop: var(--stop);
   --color-stop-fg: var(--stop-fg);
+
+  --animate-float: float 6s ease-in-out infinite;
+  --animate-indeterminate: indeterminate 1.2s ease-in-out infinite;
+  @keyframes indeterminate {
+    from {
+      left: -35%;
+    }
+    to {
+      left: 100%;
+    }
+  }
+  --animate-progress: progress var(--progress-duration, 6s) linear forwards;
+  @keyframes progress {
+    from {
+      transform: scaleX(0);
+    }
+    to {
+      transform: scaleX(1);
+    }
+  }
+  --animate-wave: wave 1.6s ease-in-out 2;
+  @keyframes wave {
+    0%,
+    60%,
+    100% {
+      transform: rotate(0deg);
+    }
+    10%,
+    30% {
+      transform: rotate(16deg);
+    }
+    20% {
+      transform: rotate(-8deg);
+    }
+    40% {
+      transform: rotate(-4deg);
+    }
+    50% {
+      transform: rotate(10deg);
+    }
+  }
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-8px);
+    }
+  }
 }
 
 body {

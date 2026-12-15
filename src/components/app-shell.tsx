@@ -10,21 +10,24 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleQuestionMark,
-  LogOut,
   Menu,
+  Pencil,
+  UserRound,
   X,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { NamePrompt } from "@/components/name-prompt";
 import {
+  appName,
   findRoute,
   isActivePath,
   sections,
-  user,
   type NavItem,
   type SubItem,
 } from "@/lib/nav-data";
+import { initialsOf, useUserName } from "@/lib/user-name";
 
 const EXPANDED_WIDTH = 252;
 const COLLAPSED_WIDTH = 90;
@@ -54,6 +57,14 @@ function useIsCompact() {
 /* ------------------------------------------------------------------ */
 /* Shared bits                                                         */
 /* ------------------------------------------------------------------ */
+
+function NewBadge() {
+  return (
+    <span className="ml-auto shrink-0 rounded-full bg-primary px-1.5 text-[9px] leading-4 font-semibold tracking-wide text-primary-fg uppercase">
+      New
+    </span>
+  );
+}
 
 function Divider() {
   return <div className="mx-6 h-px shrink-0 bg-sidebar-line" />;
@@ -208,6 +219,7 @@ function GroupItem({
                 >
                   <child.icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
                   {child.label}
+                  {child.isNew && <NewBadge />}
                 </Link>
               </DropdownMenu.Item>
             ))}
@@ -285,7 +297,8 @@ function GroupItem({
                       )}
                     >
                       <child.icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden />
-                      <span className="truncate">{child.label}</span>
+                      <span className="min-w-0 truncate">{child.label}</span>
+                      {child.isNew && <NewBadge />}
                     </Link>
                   </li>
                 );
@@ -370,6 +383,16 @@ function FooterButton({
   return collapsed ? <IconTooltip label={label}>{button}</IconTooltip> : button;
 }
 
+function ProfileAvatar({ name }: { name: string | undefined }) {
+  return (
+    <Avatar.Root className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary shadow-md shadow-primary/30">
+      <Avatar.Fallback className="text-sm font-semibold text-primary-fg">
+        {name ? initialsOf(name) : name === "" ? <UserRound className="size-5" aria-hidden /> : null}
+      </Avatar.Fallback>
+    </Avatar.Root>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /* Sidebar panel                                                       */
 /* ------------------------------------------------------------------ */
@@ -380,9 +403,14 @@ function SidebarPanel({
   onNavigate,
   isGroupOpen,
   setGroupOpen,
+  userName,
+  onEditName,
 }: NavProps & {
   isGroupOpen: (item: NavItem) => boolean;
   setGroupOpen: (id: string, open: boolean) => void;
+  /** `undefined` while the saved name hasn't been read yet. */
+  userName: string | undefined;
+  onEditName: () => void;
 }) {
   const { scrollRef, contentRef, style: fadeStyle } = useScrollFade();
 
@@ -403,32 +431,48 @@ function SidebarPanel({
 
   return (
     <div className="flex h-full flex-col overflow-hidden whitespace-nowrap">
-      {/* Profile */}
-      <Link
-        href="/"
-        onClick={onNavigate}
-        aria-label={collapsed ? `${user.name}, go to home` : undefined}
-        className={cn(
-          "flex shrink-0 items-center gap-3 p-6 outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-inset",
-          collapsed && "justify-center px-0",
+      {/* Profile: the visitor's name (asked for on the first visit). */}
+      <div className={cn("flex shrink-0 items-center gap-3 p-6", collapsed && "justify-center px-0")}>
+        {collapsed ? (
+          <IconTooltip label={userName ? `${userName} · Edit name` : "Set your name"}>
+            <button
+              type="button"
+              onClick={onEditName}
+              aria-label={userName ? `${userName}, edit your name` : "Set your name"}
+              className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+            >
+              <ProfileAvatar name={userName} />
+            </button>
+          </IconTooltip>
+        ) : (
+          <>
+            <ProfileAvatar name={userName} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[10px] font-medium tracking-wider text-sidebar-label uppercase">
+                {appName}
+              </p>
+              <div className="flex min-w-0 items-center gap-1">
+                {userName === undefined ? (
+                  <span aria-hidden className="my-1 block h-3.5 w-24 animate-pulse rounded bg-sidebar-accent" />
+                ) : (
+                  <p className="truncate text-[15px] font-medium text-sidebar-fg-strong" title={userName}>
+                    {userName || "Welcome!"}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  onClick={onEditName}
+                  aria-label="Edit your name"
+                  title="Edit your name"
+                  className="shrink-0 rounded-md p-1 text-sidebar-label transition-colors outline-none hover:bg-sidebar-accent hover:text-sidebar-fg-strong focus-visible:ring-2 focus-visible:ring-primary/40"
+                >
+                  <Pencil className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            </div>
+          </>
         )}
-      >
-        <Avatar.Root className="flex size-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-primary shadow-md shadow-primary/30">
-          <Avatar.Fallback className="text-sm font-semibold text-primary-fg">
-            {user.initials}
-          </Avatar.Fallback>
-        </Avatar.Root>
-        {!collapsed && (
-          <div className="min-w-0">
-            <p className="truncate text-[10px] font-medium tracking-wider text-sidebar-label uppercase">
-              {user.role}
-            </p>
-            <p className="truncate text-[15px] font-medium text-sidebar-fg-strong">
-              {user.name}
-            </p>
-          </div>
-        )}
-      </Link>
+      </div>
 
       <Divider />
 
@@ -484,12 +528,6 @@ function SidebarPanel({
           collapsed={collapsed}
           className="text-sidebar-fg hover:bg-sidebar-accent hover:text-sidebar-fg-strong"
         />
-        <FooterButton
-          label="Logout Account"
-          icon={LogOut}
-          collapsed={collapsed}
-          className="text-sidebar-danger hover:bg-sidebar-danger/10"
-        />
       </div>
     </div>
   );
@@ -520,6 +558,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   const current = findRoute(pathname);
 
+  // Asked for on the first visit (when nothing is saved), or on "Edit name".
+  const userName = useUserName();
+  const [editingName, setEditingName] = useState(false);
+  const editName = () => {
+    setMobileOpen(false);
+    setEditingName(true);
+  };
+
   return (
     <Tooltip.Provider delayDuration={100}>
       <div className="fixed inset-0 flex gap-4 bg-app-canvas p-0 font-sans text-sidebar-fg-strong md:p-3 lg:p-4">
@@ -535,6 +581,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             pathname={pathname}
             isGroupOpen={isGroupOpen}
             setGroupOpen={setGroupOpen}
+            userName={userName}
+            onEditName={editName}
           />
           <button
             type="button"
@@ -563,6 +611,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onNavigate={() => setMobileOpen(false)}
                 isGroupOpen={isGroupOpen}
                 setGroupOpen={setGroupOpen}
+                userName={userName}
+                onEditName={editName}
               />
               <Dialog.Close
                 aria-label="Close menu"
@@ -606,6 +656,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </main>
         </div>
       </div>
+
+      <NamePrompt name={userName} editing={editingName} onClose={() => setEditingName(false)} />
     </Tooltip.Provider>
   );
 }
