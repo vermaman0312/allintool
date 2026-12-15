@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { ToolPage } from "@/components/tool-page";
+import { PdfToImagesTool } from "@/tools/pdf-to-images/pdf-to-images-tool";
 
-export const metadata: Metadata = { title: "PDF to Images" };
+export const metadata: Metadata = {
+  title: "PDF to Images",
+  description: "Turn every page of your PDFs into PNG or JPG images.",
+};
 
 export default function Page() {
-  return <ToolPage href="/pdf-manager/pdf-to-images" />;
+  return <PdfToImagesTool />;
 }

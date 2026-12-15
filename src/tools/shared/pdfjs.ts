@@ -22,25 +22,34 @@ export function loadPdfjs(): Promise<PdfJs> {
 
 export class PdfOpenError extends Error {}
 
+export type OpenedPdf = {
+  doc: PDFDocumentProxy;
+  /** Frees the document in the worker. Call when done with it. */
+  close: () => Promise<void>;
+};
+
 /**
  * Opens a PDF from bytes. The bytes are copied, because pdf.js transfers the
  * buffer it is given to its worker.
  */
-export async function openPdf(bytes: ArrayBuffer | Uint8Array, opts: { keepFonts?: boolean } = {}): Promise<PDFDocumentProxy> {
+export async function openPdf(bytes: ArrayBuffer | Uint8Array, opts: { keepFonts?: boolean } = {}): Promise<OpenedPdf> {
   const pdfjs = await loadPdfjs();
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
+  const task = pdfjs.getDocument({
+    data,
+    cMapUrl: "/pdfjs/cmaps/",
+    standardFontDataUrl: "/pdfjs/standard_fonts/",
+    wasmUrl: "/pdfjs/wasm/",
+    iccUrl: "/pdfjs/iccs/",
+    // The editor reads embedded font files to reuse the PDF's own fonts.
+    fontExtraProperties: !!opts.keepFonts,
+    enableXfa: false,
+  });
   try {
-    return await pdfjs.getDocument({
-      data,
-      cMapUrl: "/pdfjs/cmaps/",
-      standardFontDataUrl: "/pdfjs/standard_fonts/",
-      wasmUrl: "/pdfjs/wasm/",
-      iccUrl: "/pdfjs/iccs/",
-      // The editor reads embedded font files to reuse the PDF's own fonts.
-      fontExtraProperties: !!opts.keepFonts,
-      enableXfa: false,
-    }).promise;
+    const doc = await task.promise;
+    return { doc, close: () => task.destroy() };
   } catch (err) {
+    void task.destroy();
     const name = (err as { name?: string })?.name;
     if (name === "PasswordException") {
       throw new PdfOpenError("This PDF is password-protected. Remove the password and try again.");
