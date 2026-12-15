@@ -26,7 +26,7 @@ export function RoundScoreTable({
     .sort((a, b) => (b.score?.totalScore ?? 0) - (a.score?.totalScore ?? 0));
 
   return (
-    <div className="scrollbar-hairline overflow-x-auto rounded-2xl border border-sidebar-border bg-sidebar">
+    <div className="scrollbar-themed overflow-x-auto rounded-2xl border border-sidebar-border bg-sidebar">
       <table className="w-full min-w-max border-collapse text-sm">
         <thead>
           <tr className="border-b border-sidebar-border text-left text-[11px] font-medium tracking-wider text-sidebar-label uppercase">

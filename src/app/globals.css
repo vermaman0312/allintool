@@ -164,8 +164,8 @@ body {
     radial-gradient(ellipse 60% 60% at 100% 100%, var(--canvas-wash-2), transparent 70%);
 }
 
-/* Very thin (3px) scrollbar that darkens on hover. */
-@utility scrollbar-hairline {
+/* Very thin (3px) pill scrollbar in the theme colours. */
+@utility scrollbar-themed {
   &::-webkit-scrollbar {
     width: 3px;
     height: 3px;
@@ -176,14 +176,18 @@ body {
   }
   &::-webkit-scrollbar-thumb {
     border-radius: 9999px;
-    background: color-mix(in oklab, var(--sidebar-fg) 35%, transparent);
+    background-color: color-mix(in oklab, var(--sidebar-fg) 40%, transparent);
   }
   &::-webkit-scrollbar-thumb:hover {
-    background: var(--sidebar-fg);
+    background-color: color-mix(in oklab, var(--sidebar-fg) 65%, transparent);
   }
+  &::-webkit-scrollbar-thumb:active {
+    background-color: var(--primary);
+  }
+  /* Firefox ignores the rules above; "thin" is its narrowest visible size. */
   @supports (-moz-appearance: none) {
     scrollbar-width: thin;
-    scrollbar-color: color-mix(in oklab, var(--sidebar-fg) 35%, transparent)
+    scrollbar-color: color-mix(in oklab, var(--sidebar-fg) 40%, transparent)
       transparent;
   }
 }

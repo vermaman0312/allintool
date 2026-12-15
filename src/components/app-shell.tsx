@@ -594,7 +594,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <ThemeToggle />
           </header>
 
-          <main className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
+          <main className="scrollbar-themed min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
             {/* CSS (not JS) enter animation, so server-rendered content is
                 visible before hydration. Re-keyed to replay on navigation. */}
             <div
