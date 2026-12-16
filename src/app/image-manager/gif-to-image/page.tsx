@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { ToolPage } from "@/components/tool-page";
+import { GifToImageTool } from "@/tools/image-manager/gif-to-image-tool";
 
-export const metadata: Metadata = { title: "GIF to Image" };
+export const metadata: Metadata = {
+  title: "GIF to Image",
+  description: "Split animated GIFs into individual PNG, JPEG, or WebP frames and download as a ZIP.",
+};
 
 export default function Page() {
-  return <ToolPage href="/image-manager/gif-to-image" />;
+  return <GifToImageTool />;
 }

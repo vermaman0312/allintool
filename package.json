@@ -33,6 +33,8 @@
     "clsx": "^2.1.1",
     "fflate": "0.8.3",
     "framer-motion": "^15.0.1",
+    "gifenc": "^1.0.3",
+    "gifuct-js": "^2.1.2",
     "lucide-react": "^1.89.0",
     "mqtt": "^5.18.0",
     "next": "16.5.1",
