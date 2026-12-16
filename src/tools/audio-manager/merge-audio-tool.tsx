@@ -1,18 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, Download, Layers, Music, Play, Plus, Square, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Download, Layers, Music, Play, Plus, Sliders, Square, Trash2 } from "lucide-react";
 import { downloadBlob } from "../shared/download";
 import { Dropzone } from "../shared/dropzone";
 import { errorMessage, formatBytes, uid } from "../shared/files";
-import { Button, Notice, OptionGroup, Panel, Steps, ToolHeader } from "../shared/ui";
+import { Button, Notice, OptionGroup, Panel, ProgressBar, Steps, ToolHeader } from "../shared/ui";
 import {
   AUDIO_ACCEPT,
   decodeAudioFile,
+  encodeAudioBufferToMp3,
   encodeAudioBufferToWav,
   formatDuration,
   isAudioFile,
-  mergeAudioBuffers,
+  mergeAudioBuffersAdvanced,
 } from "./audio-wav";
 
 type AudioClip = {
@@ -21,12 +22,22 @@ type AudioClip = {
   buffer: AudioBuffer;
 };
 
+type TransitionMode = "gap" | "crossfade";
+type OutputChoice = "wav" | "mp3-320" | "mp3-192" | "mp3-128";
+
 const STEPS = ["Upload", "Arrange", "Download"];
 
 export function MergeAudioTool() {
   const [clips, setClips] = useState<AudioClip[]>([]);
+  const [transitionMode, setTransitionMode] = useState<TransitionMode>("gap");
   const [gapSeconds, setGapSeconds] = useState("0");
+  const [crossfadeSec, setCrossfadeSec] = useState("1");
+  const [normalizeTracks, setNormalizeTracks] = useState(true);
+  const [masterFade, setMasterFade] = useState(false);
+  const [outputChoice, setOutputChoice] = useState<OutputChoice>("mp3-192");
+
   const [busy, setBusy] = useState(false);
+  const [exportProgress, setExportProgress] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const [downloaded, setDownloaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +71,7 @@ export function MergeAudioTool() {
       }
       setClips((prev) => [...prev, ...decoded]);
       setDownloaded(false);
+      setExportProgress(null);
     } catch (err) {
       setError(errorMessage(err, "Could not decode one of the audio files."));
     } finally {
@@ -75,6 +87,7 @@ export function MergeAudioTool() {
       [next[index], next[target]] = [next[target], next[index]];
       return next;
     });
+    setDownloaded(false);
   };
 
   const remove = (id: string) => {
@@ -82,9 +95,26 @@ export function MergeAudioTool() {
     setDownloaded(false);
   };
 
-  const gapNumeric = Number(gapSeconds);
-  const totalDuration =
-    clips.reduce((sum, c) => sum + c.buffer.duration, 0) + Math.max(0, clips.length - 1) * gapNumeric;
+  const gapNumeric = transitionMode === "gap" ? Number(gapSeconds) : 0;
+  const crossfadeNumeric = transitionMode === "crossfade" ? Number(crossfadeSec) : 0;
+  const rawDuration = clips.reduce((sum, c) => sum + c.buffer.duration, 0);
+  const totalDuration = Math.max(
+    0,
+    rawDuration +
+      Math.max(0, clips.length - 1) * gapNumeric -
+      Math.max(0, clips.length - 1) * crossfadeNumeric,
+  );
+
+  const buildMerged = () =>
+    mergeAudioBuffersAdvanced(
+      clips.map((c) => c.buffer),
+      {
+        gapSeconds: gapNumeric,
+        crossfadeSeconds: crossfadeNumeric,
+        normalizeTracks,
+        masterFadeSec: masterFade ? 1 : 0,
+      },
+    );
 
   const togglePreview = async () => {
     if (playing) {
@@ -95,10 +125,7 @@ export function MergeAudioTool() {
     setBusy(true);
     setError(null);
     try {
-      const merged = await mergeAudioBuffers(
-        clips.map((c) => c.buffer),
-        gapNumeric,
-      );
+      const merged = await buildMerged();
       const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const ctx = new Ctx();
       const source = ctx.createBufferSource();
@@ -125,16 +152,25 @@ export function MergeAudioTool() {
     if (!clips.length) return;
     setBusy(true);
     setError(null);
+    setExportProgress(0.05);
     try {
-      const merged = await mergeAudioBuffers(
-        clips.map((c) => c.buffer),
-        gapNumeric,
-      );
-      const wav = encodeAudioBufferToWav(merged);
-      downloadBlob(wav, "merged-audio.wav");
+      const merged = await buildMerged();
+      if (outputChoice === "wav") {
+        setExportProgress(0.6);
+        const wav = encodeAudioBufferToWav(merged);
+        setExportProgress(1);
+        downloadBlob(wav, "merged-audio.wav");
+      } else {
+        const kbps = outputChoice === "mp3-320" ? 320 : outputChoice === "mp3-128" ? 128 : 192;
+        const mp3 = await encodeAudioBufferToMp3(merged, kbps, (p) =>
+          setExportProgress(0.1 + p * 0.9),
+        );
+        downloadBlob(mp3, `merged-audio-${kbps}kbps.mp3`);
+      }
       setDownloaded(true);
     } catch (err) {
       setError(errorMessage(err, "Failed to merge audio tracks."));
+      setExportProgress(null);
     } finally {
       setBusy(false);
     }
@@ -148,7 +184,7 @@ export function MergeAudioTool() {
         icon={Layers}
         tone="audio"
         title="Merge Audio"
-        description="Join multiple audio tracks in any order with optional silence gaps and download a single WAV file."
+        description="Upload multiple audio tracks, reorder them, apply crossfades or loudness matching, and download WAV or MP3."
       >
         <Steps steps={STEPS} current={step} />
       </ToolHeader>
@@ -162,17 +198,17 @@ export function MergeAudioTool() {
           buttonLabel="Choose audio tracks"
           validate={(f) => (isAudioFile(f) ? null : "Please select audio files (MP3, WAV, OGG, M4A, FLAC).")}
           onFiles={addFiles}
-          title={busy ? "Decoding audio tracks..." : "Drop audio files here to merge"}
-          hint="Supports MP3, WAV, OGG, M4A, and FLAC — processed locally on your device."
+          title={busy ? "Decoding audio tracks..." : "Drop multiple audio files here to merge"}
+          hint="Reorder tracks, add smooth crossfades or silence gaps, normalize loudness, and export."
         />
       ) : (
         <Panel className="flex flex-col gap-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-sm font-semibold text-sidebar-fg-strong">
-                {clips.length} {clips.length === 1 ? "track" : "tracks"} · Total {formatDuration(totalDuration)}
+                {clips.length} {clips.length === 1 ? "track" : "tracks"} · Estimated total {formatDuration(totalDuration)}
               </p>
-              <p className="text-xs text-sidebar-fg">Reorder tracks using the arrows below.</p>
+              <p className="text-xs text-sidebar-fg">Use the arrows to reorder track playback positions.</p>
             </div>
             <div className="flex items-center gap-2">
               <Dropzone
@@ -194,6 +230,7 @@ export function MergeAudioTool() {
                   stopPlayback();
                   setClips([]);
                   setDownloaded(false);
+                  setExportProgress(null);
                 }}
               >
                 <Trash2 className="size-4" aria-hidden />
@@ -201,18 +238,6 @@ export function MergeAudioTool() {
               </Button>
             </div>
           </div>
-
-          <OptionGroup
-            label="Silence gap between tracks"
-            value={gapSeconds}
-            onChange={setGapSeconds}
-            options={[
-              { value: "0", label: "No gap" },
-              { value: "0.5", label: "0.5s" },
-              { value: "1", label: "1s" },
-              { value: "2", label: "2s" },
-            ]}
-          />
 
           <div className="divide-y divide-sidebar-border rounded-2xl border border-sidebar-border bg-sidebar-accent/50">
             {clips.map((clip, idx) => (
@@ -252,14 +277,100 @@ export function MergeAudioTool() {
             ))}
           </div>
 
+          {/* Advanced Merging Options */}
+          <fieldset className="rounded-2xl border border-sidebar-border bg-sidebar-accent/40 p-4">
+            <legend className="px-1 text-xs font-semibold tracking-wider text-sidebar-label uppercase">
+              <span className="inline-flex items-center gap-1">
+                <Sliders className="size-3.5" aria-hidden />
+                Advanced Merging Tools
+              </span>
+            </legend>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <OptionGroup<TransitionMode>
+                label="Track transition"
+                value={transitionMode}
+                onChange={setTransitionMode}
+                options={[
+                  { value: "gap", label: "Silence Gap" },
+                  { value: "crossfade", label: "Crossfade Blend" },
+                ]}
+              />
+
+              {transitionMode === "gap" ? (
+                <OptionGroup
+                  label="Gap duration"
+                  value={gapSeconds}
+                  onChange={setGapSeconds}
+                  options={[
+                    { value: "0", label: "0s (Gapless)" },
+                    { value: "0.5", label: "0.5s" },
+                    { value: "1", label: "1s" },
+                    { value: "2", label: "2s" },
+                  ]}
+                />
+              ) : (
+                <OptionGroup
+                  label="Crossfade overlap"
+                  value={crossfadeSec}
+                  onChange={setCrossfadeSec}
+                  options={[
+                    { value: "0.5", label: "0.5s" },
+                    { value: "1", label: "1s" },
+                    { value: "2", label: "2s" },
+                    { value: "3", label: "3s" },
+                  ]}
+                />
+              )}
+            </div>
+
+            <div className="mt-4 flex flex-wrap gap-4">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-sidebar-fg-strong">
+                <input
+                  type="checkbox"
+                  checked={normalizeTracks}
+                  onChange={(e) => setNormalizeTracks(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                Match / normalize loudness across all tracks
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-medium text-sidebar-fg-strong">
+                <input
+                  type="checkbox"
+                  checked={masterFade}
+                  onChange={(e) => setMasterFade(e.target.checked)}
+                  className="size-4 accent-primary"
+                />
+                Apply smooth 1s fade-in &amp; fade-out on merged track
+              </label>
+            </div>
+          </fieldset>
+
+          <OptionGroup<OutputChoice>
+            label="Output format"
+            value={outputChoice}
+            onChange={setOutputChoice}
+            options={[
+              { value: "mp3-320", label: "MP3 320 kbps" },
+              { value: "mp3-192", label: "MP3 192 kbps" },
+              { value: "mp3-128", label: "MP3 128 kbps" },
+              { value: "wav", label: "Lossless WAV" },
+            ]}
+          />
+
+          {exportProgress !== null && exportProgress < 1 && (
+            <ProgressBar value={exportProgress} label="Merging & encoding audio..." />
+          )}
+
           <div className="flex flex-wrap justify-end gap-2">
-            <Button variant="outline" size="md" onClick={togglePreview} disabled={busy}>
+            <Button variant="outline" size="md" onClick={() => void togglePreview()} disabled={busy}>
               {playing ? <Square className="size-4" aria-hidden /> : <Play className="size-4" aria-hidden />}
               {playing ? "Stop preview" : "Preview merged"}
             </Button>
-            <Button variant="primary" size="lg" loading={busy} onClick={handleMergeDownload}>
+            <Button variant="primary" size="lg" loading={busy} onClick={() => void handleMergeDownload()}>
               <Download className="size-4" aria-hidden />
-              {busy ? "Merging..." : "Merge & Download WAV"}
+              {busy ? "Merging..." : "Merge & Download"}
             </Button>
           </div>
         </Panel>

@@ -462,7 +462,7 @@ export async function inspectOtherVideoUrl(rawUrl: string): Promise<VideoInspect
 
   const uaHeaders = { "User-Agent": BROWSER_UA };
 
-  let isDirectMedia = /\.(mp4|webm|mov|m4v|ogv)(\?|$)/i.test(parsed.pathname);
+  let isDirectMedia = /\.(mp4|webm|mov|m4v|ogv|mp3|m4a|wav|ogg|aac|flac|opus)(\?|$)/i.test(parsed.pathname);
   let directContentType = "";
   let directLength: number | undefined;
 
@@ -475,14 +475,19 @@ export async function inspectOtherVideoUrl(rawUrl: string): Promise<VideoInspect
     });
     directContentType = head.headers.get("content-type")?.split(";")[0].toLowerCase() ?? "";
     directLength = positiveSize(head.headers.get("content-length"));
-    if (directContentType.startsWith("video/")) isDirectMedia = true;
+    if (directContentType.startsWith("video/") || directContentType.startsWith("audio/")) {
+      isDirectMedia = true;
+    }
   } catch {
     // Fall back below
   }
 
   if (isDirectMedia) {
+    const isAudioOnly =
+      directContentType.startsWith("audio/") ||
+      /\.(mp3|m4a|wav|ogg|aac|flac|opus)(\?|$)/i.test(parsed.pathname);
     const ext = containerFromMime(directContentType || parsed.pathname);
-    const filenameTitle = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || "video").replace(
+    const filenameTitle = decodeURIComponent(parsed.pathname.split("/").filter(Boolean).pop() || "media").replace(
       /\.[a-z0-9]+$/i,
       "",
     );
@@ -494,10 +499,10 @@ export async function inspectOtherVideoUrl(rawUrl: string): Promise<VideoInspect
         {
           id: "direct-0",
           url: parsed.toString(),
-          qualityLabel: guessQualityLabel(parsed.toString()),
+          qualityLabel: isAudioOnly ? `Audio (${ext.toUpperCase()})` : guessQualityLabel(parsed.toString()),
           container: ext,
-          mimeType: directContentType || `video/${ext}`,
-          hasVideo: true,
+          mimeType: directContentType || (isAudioOnly ? `audio/${ext}` : `video/${ext}`),
+          hasVideo: !isAudioOnly,
           hasAudio: true,
           contentLength: directLength,
         },
@@ -518,7 +523,8 @@ export async function inspectOtherVideoUrl(rawUrl: string): Promise<VideoInspect
   }
 
   const ct = res.headers.get("content-type")?.split(";")[0].toLowerCase() ?? "";
-  if (ct.startsWith("video/")) {
+  if (ct.startsWith("video/") || ct.startsWith("audio/")) {
+    const isAudioOnly = ct.startsWith("audio/");
     const ext = containerFromMime(ct);
     return {
       source: "other",
@@ -527,10 +533,10 @@ export async function inspectOtherVideoUrl(rawUrl: string): Promise<VideoInspect
         {
           id: "direct-0",
           url: res.url || parsed.toString(),
-          qualityLabel: guessQualityLabel(parsed.toString()),
+          qualityLabel: isAudioOnly ? `Audio (${ext.toUpperCase()})` : guessQualityLabel(parsed.toString()),
           container: ext,
           mimeType: ct,
-          hasVideo: true,
+          hasVideo: !isAudioOnly,
           hasAudio: true,
           contentLength: positiveSize(res.headers.get("content-length")),
         },
