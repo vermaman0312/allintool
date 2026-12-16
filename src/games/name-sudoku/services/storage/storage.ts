@@ -19,6 +19,7 @@ const KEY = {
   prefs: "ns:prefs",
   draft: (roundId: string) => `ns:draft:${roundId}`,
   hostRoom: (roomCode: string) => `ns:host-room:${roomCode.toUpperCase()}`,
+  tabSession: (roomCode: string) => `ns:tab-session:${roomCode.toUpperCase()}`,
 };
 
 const MAX_HISTORY = 15;
@@ -63,10 +64,22 @@ export const savePlayer = (p: LocalPlayer) => write(KEY.player, p);
 /* Room sessions (player id + secret token per room, for reconnects) - */
 
 export function getSession(roomCode: string): Session | null {
-  return read<Record<string, Session>>(KEY.sessions, {})[roomCode.toUpperCase()] ?? null;
+  const code = roomCode.toUpperCase();
+  try {
+    const tabRaw = sessionStorage.getItem(KEY.tabSession(code));
+    if (tabRaw) return JSON.parse(tabRaw) as Session;
+  } catch {
+    // ignore sessionStorage errors
+  }
+  return read<Record<string, Session>>(KEY.sessions, {})[code] ?? null;
 }
 
 export function saveSession(session: Session, playerName: string) {
+  try {
+    sessionStorage.setItem(KEY.tabSession(session.roomCode), JSON.stringify(session));
+  } catch {
+    // ignore sessionStorage errors
+  }
   const all = read<Record<string, Session>>(KEY.sessions, {});
   all[session.roomCode] = session;
   // Keep the 10 most recent.
@@ -77,10 +90,16 @@ export function saveSession(session: Session, playerName: string) {
 }
 
 export function forgetSession(roomCode: string) {
+  const code = roomCode.toUpperCase();
+  try {
+    sessionStorage.removeItem(KEY.tabSession(code));
+  } catch {
+    // ignore
+  }
   const all = read<Record<string, Session>>(KEY.sessions, {});
-  delete all[roomCode];
+  delete all[code];
   write(KEY.sessions, all);
-  if (getCurrentRoom() === roomCode) remove(KEY.currentRoom);
+  if (getCurrentRoom() === code) remove(KEY.currentRoom);
 }
 
 export const getCurrentRoom = () => read<string | null>(KEY.currentRoom, null);

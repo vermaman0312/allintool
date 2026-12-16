@@ -1,4 +1,5 @@
-import type { DataConnection, Peer } from "peerjs";
+import type { MqttClient } from "mqtt";
+import { newId } from "../../engine/ids";
 import { RoomManager, rankPlayers } from "../../engine/room.manager";
 import type { ServerPlayer, ServerRoom } from "../../engine/room.types";
 import { GameError, optionalString } from "../../engine/validate";
@@ -14,22 +15,31 @@ import type { RoomSnapshot } from "../../shared/types";
 import { forgetHostRoom, saveHostRoom } from "../storage/storage";
 
 export const HOST_SOCKET_ID = "host-local";
-const PEER_PREFIX = "allintools-ns-";
+export const ROOM_CLOSED_EVENT = "room-closed";
+
+const TOPIC_PREFIX = "allintools/ns/v2";
+const DEFAULT_BROKER_URL = "wss://broker.emqx.io:8084/mqtt";
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
   { urls: "stun:stun.cloudflare.com:3478" },
 ];
-
-export const ROOM_CLOSED_EVENT = "room-closed";
 const MAX_SIGNAL_BYTES = 20_000;
 
 type RpcMessage = { kind: "rpc"; reqId: string; event: string; payload?: unknown };
 type ReactionWire = { kind: "reaction"; id: string; emoji: string };
 type SignalWire = { kind: "rtc-signal"; signal: RtcSignal };
 type VoiceWire = { kind: "voice-state"; state: VoiceParticipantState };
+type ByeWire = { kind: "bye" };
+type GuestToHostPayload = RpcMessage | ReactionWire | SignalWire | VoiceWire | ByeWire;
+
 type AckMessage = { kind: "ack"; reqId: string; res: Ack };
 type EventMessage = { kind: "event"; event: string; payload: unknown };
-type WireMessage = RpcMessage | ReactionWire | SignalWire | VoiceWire | AckMessage | EventMessage;
+type HostToGuestPayload = AckMessage | EventMessage;
+
+type GuestEnvelope = {
+  clientId: string;
+  msg: GuestToHostPayload;
+};
 
 export interface TransportSink {
   onConnect: () => void;
@@ -53,18 +63,19 @@ export function getIceServers(): RTCIceServer[] {
   return DEFAULT_ICE_SERVERS;
 }
 
-async function loadPeerClass() {
-  const mod = await import("peerjs");
-  return mod.Peer;
+function getBrokerUrl(): string {
+  return process.env.NEXT_PUBLIC_MQTT_URL || DEFAULT_BROKER_URL;
 }
 
-const hostPeerId = (roomCode: string) => `${PEER_PREFIX}${roomCode.toUpperCase()}`;
-
-function peerErrorType(err: unknown): string {
-  return typeof err === "object" && err !== null && "type" in err
-    ? String((err as { type: unknown }).type)
-    : "";
+async function loadMqttConnect() {
+  const mod = await import("mqtt");
+  return mod.connect ?? mod.default?.connect;
 }
+
+const hostTopic = (roomCode: string) => `${TOPIC_PREFIX}/${roomCode.toUpperCase()}/host`;
+const broadcastTopic = (roomCode: string) => `${TOPIC_PREFIX}/${roomCode.toUpperCase()}/broadcast`;
+const guestTopic = (roomCode: string, clientId: string) =>
+  `${TOPIC_PREFIX}/${roomCode.toUpperCase()}/guest/${clientId}`;
 
 function isObjectRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -83,22 +94,30 @@ function parseRtcSignal(raw: unknown): RtcSignal | null {
   return raw as unknown as RtcSignal;
 }
 
+function parseJsonPayload(buf: Uint8Array | string): unknown {
+  try {
+    const text = typeof buf === "string" ? buf : new TextDecoder().decode(buf);
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /* ------------------------------------------------------------------ */
-/* Host-authoritative PeerJS server running in the host's browser     */
+/* Host-authoritative room server running in the host's browser       */
 /* ------------------------------------------------------------------ */
 
 export class HostPeerServer {
   private rooms = new RoomManager();
   private room: ServerRoom | null = null;
-  private peer: Peer | null = null;
-  private connections = new Map<string, DataConnection>();
+  private client: MqttClient | null = null;
+  private connectedGuests = new Set<string>();
   private voiceRoster = new Map<string, VoiceParticipantState>();
   private destroyed = false;
   private unloadHandler: (() => void) | null = null;
   private keepAliveHandler: (() => void) | null = null;
-  private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private sink: TransportSink) {}
 
@@ -122,13 +141,13 @@ export class HostPeerServer {
     this.room = room;
 
     try {
-      await this.openHostPeerWithRotation(room);
+      await this.connectBroker(room.roomCode);
     } catch (err) {
       this.destroy();
       const message =
         err instanceof Error
           ? err.message
-          : "Could not reach the P2P signaling service. Check your connection and try again.";
+          : "Could not reach the game relay service. Check your connection and try again.";
       return { ok: false, error: message };
     }
 
@@ -143,7 +162,7 @@ export class HostPeerServer {
   }
 
   restore(saved: ServerRoom) {
-    // Guests lost their WebRTC link while the host tab reloaded; they auto-reconnect.
+    // Guests will re-take their seats automatically once host-ready broadcasts.
     for (const p of saved.players.values()) {
       if (p.playerId === saved.hostPlayerId) {
         p.socketId = HOST_SOCKET_ID;
@@ -158,6 +177,7 @@ export class HostPeerServer {
     saved.emptySince = null;
     this.rooms.restore(saved);
     this.room = saved;
+    this.connectedGuests.clear();
     this.voiceRoster.clear();
     saveHostRoom(saved);
 
@@ -165,7 +185,16 @@ export class HostPeerServer {
     this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
     this.broadcastRoom();
     this.broadcastVoiceRoster();
-    void this.reopenHostPeerInBackground(saved.roomCode);
+
+    void this.connectBroker(saved.roomCode)
+      .then(() => {
+        if (!this.destroyed && this.room?.roomCode === saved.roomCode) {
+          this.broadcastGuests("host-ready", {});
+        }
+      })
+      .catch(() => {
+        // Keep local state alive; reconnects will retry automatically.
+      });
   }
 
   handleLocalCall(event: string, payload?: unknown): Ack {
@@ -188,10 +217,6 @@ export class HostPeerServer {
 
   destroy() {
     this.destroyed = true;
-    if (this.keepAliveTimer) {
-      clearInterval(this.keepAliveTimer);
-      this.keepAliveTimer = null;
-    }
     if (this.keepAliveHandler && typeof window !== "undefined") {
       window.removeEventListener("online", this.keepAliveHandler);
       document.removeEventListener("visibilitychange", this.keepAliveHandler);
@@ -201,66 +226,35 @@ export class HostPeerServer {
       window.removeEventListener("pagehide", this.unloadHandler);
       this.unloadHandler = null;
     }
-    for (const conn of this.connections.values()) {
-      try {
-        conn.close();
-      } catch {
-        // ignore
-      }
-    }
-    this.connections.clear();
+    this.connectedGuests.clear();
     this.sink.onOpenPeers([]);
-    if (this.peer) {
+    if (this.client) {
       try {
-        this.peer.destroy();
+        this.client.end(true);
       } catch {
         // ignore
       }
-      this.peer = null;
+      this.client = null;
     }
     this.room = null;
   }
 
   /* ---------------------------------------------------------------- */
 
-  private async openHostPeerWithRotation(room: ServerRoom) {
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        await this.bindPeer(hostPeerId(room.roomCode));
-        return;
-      } catch (err) {
-        if (peerErrorType(err) === "unavailable-id" && attempt < 2) {
-          this.rooms.rotateRoomCode(room);
-          continue;
-        }
-        throw err;
-      }
-    }
-  }
-
-  private async reopenHostPeerInBackground(roomCode: string) {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      if (this.destroyed || this.room?.roomCode !== roomCode) return;
-      try {
-        await this.bindPeer(hostPeerId(roomCode));
-        return;
-      } catch (err) {
-        if (peerErrorType(err) === "unavailable-id" && attempt < 3) {
-          await delay(1200);
-          continue;
-        }
-        return;
-      }
-    }
-  }
-
-  private async bindPeer(id: string): Promise<void> {
-    const PeerCtor = await loadPeerClass();
+  private async connectBroker(roomCode: string): Promise<void> {
+    const connect = await loadMqttConnect();
     if (this.destroyed) return;
 
-    const peer = new PeerCtor(id, {
-      config: { iceServers: getIceServers() },
-      debug: 0,
+    const clientId = `ns-h-${newId().replace(/-/g, "").slice(0, 16)}`;
+    const topic = hostTopic(roomCode);
+
+    const client = connect(getBrokerUrl(), {
+      clientId,
+      clean: true,
+      keepalive: 25,
+      connectTimeout: 8000,
+      reconnectPeriod: 2000,
+      protocolVersion: 4,
     });
 
     await new Promise<void>((resolve, reject) => {
@@ -269,66 +263,67 @@ export class HostPeerServer {
         if (settled) return;
         settled = true;
         try {
-          peer.destroy();
+          client.end(true);
         } catch {
           // ignore
         }
-        reject(new Error("Timed out connecting to the P2P signaling server. Please try again."));
-      }, 10_000);
+        reject(new Error("Timed out connecting to the game relay service. Check your connection and try again."));
+      }, 9000);
 
-      peer.once("open", () => {
-        if (settled) return;
-        settled = true;
-        clearTimeout(timer);
-        resolve();
+      client.once("connect", () => {
+        client.subscribe(topic, { qos: 1 }, (err) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (err) {
+            try {
+              client.end(true);
+            } catch {
+              // ignore
+            }
+            reject(new Error("Could not subscribe to the game room channel."));
+            return;
+          }
+          resolve();
+        });
       });
 
-      peer.once("error", (err) => {
+      client.once("error", () => {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
         try {
-          peer.destroy();
+          client.end(true);
         } catch {
           // ignore
         }
-        const type = peerErrorType(err);
-        if (type === "unavailable-id") {
-          reject(err);
-          return;
-        }
-        if (type === "browser-incompatible") {
-          reject(new Error("This browser does not support WebRTC peer-to-peer connections."));
-          return;
-        }
-        reject(new Error("Could not connect to the P2P signaling server. Check your internet connection and try again."));
+        reject(new Error("Could not connect to the game relay service. Check your internet connection and try again."));
       });
     });
 
     if (this.destroyed) {
-      peer.destroy();
+      client.end(true);
       return;
     }
 
-    this.peer = peer;
-    peer.on("connection", (conn) => this.attachGuestConnection(conn));
-    peer.on("disconnected", () => {
-      if (!this.destroyed && !peer.destroyed) {
-        try {
-          peer.reconnect();
-        } catch {
-          // ignore
-        }
-      }
+    this.client = client;
+
+    client.on("connect", () => {
+      if (this.destroyed) return;
+      client.subscribe(topic, { qos: 1 }, () => {});
     });
-    peer.on("error", () => {
-      // Non-fatal errors after open are handled per connection.
+
+    client.on("message", (_t, buf) => {
+      if (this.destroyed) return;
+      const raw = parseJsonPayload(buf);
+      if (!isObjectRecord(raw) || typeof raw.clientId !== "string" || !isObjectRecord(raw.msg)) return;
+      this.handleGuestEnvelope(raw as unknown as GuestEnvelope);
     });
 
     if (!this.unloadHandler && typeof window !== "undefined") {
       this.unloadHandler = () => {
         try {
-          this.peer?.destroy();
+          this.client?.end(true);
         } catch {
           // ignore
         }
@@ -338,10 +333,10 @@ export class HostPeerServer {
 
     if (!this.keepAliveHandler && typeof window !== "undefined") {
       this.keepAliveHandler = () => {
-        if (this.destroyed || !this.peer || this.peer.destroyed) return;
-        if (this.peer.disconnected) {
+        if (this.destroyed || !this.client) return;
+        if (!this.client.connected) {
           try {
-            this.peer.reconnect();
+            this.client.reconnect();
           } catch {
             // ignore
           }
@@ -349,71 +344,58 @@ export class HostPeerServer {
       };
       window.addEventListener("online", this.keepAliveHandler);
       document.addEventListener("visibilitychange", this.keepAliveHandler);
-      this.keepAliveTimer = setInterval(this.keepAliveHandler, 20_000);
     }
   }
 
-  private attachGuestConnection(conn: DataConnection) {
-    const register = () => {
-      this.connections.set(conn.peer, conn);
-      this.updateOpenPeers();
-    };
-
-    if (conn.open) register();
-    else conn.once("open", register);
-
-    conn.on("data", (raw) => {
-      if (this.destroyed || !isObjectRecord(raw)) return;
-      const msg = raw as WireMessage;
-      if (msg.kind === "rpc" && typeof msg.reqId === "string" && typeof msg.event === "string") {
-        const res = this.executeEvent(conn.peer, msg.event, msg.payload);
-        this.safeSend(conn, { kind: "ack", reqId: msg.reqId, res });
-        return;
-      }
-      if (msg.kind === "reaction") {
-        const room = this.room;
-        if (!room) return;
-        const player = this.findPlayerBySocket(room, conn.peer);
-        const id = optionalString(msg.id, 40);
-        if (!player || !id || typeof msg.emoji !== "string" || !REACTIONS.includes(msg.emoji)) return;
-        const payload = { id, from: player.playerId, emoji: msg.emoji };
-        this.sink.onEvent(EV.reaction, payload);
-        this.broadcastGuests(EV.reaction, payload, conn.peer);
-        return;
-      }
-      if (msg.kind === "rtc-signal") {
-        this.relaySignal(conn.peer, msg.signal);
-        return;
-      }
-      if (msg.kind === "voice-state") {
-        this.updateVoiceState(conn.peer, msg.state);
-      }
-    });
-
-    const handleClose = () => {
-      if (this.connections.get(conn.peer) === conn) {
-        this.connections.delete(conn.peer);
-        this.updateOpenPeers();
-      }
+  private handleGuestEnvelope({ clientId, msg }: GuestEnvelope) {
+    if (msg.kind === "rpc" && typeof msg.reqId === "string" && typeof msg.event === "string") {
+      this.connectedGuests.add(clientId);
+      const res = this.executeEvent(clientId, msg.event, msg.payload);
+      this.sendToGuest(clientId, { kind: "ack", reqId: msg.reqId, res }, 1);
+      return;
+    }
+    if (msg.kind === "bye") {
+      this.handleGuestDisconnect(clientId);
+      return;
+    }
+    if (msg.kind === "reaction") {
       const room = this.room;
-      if (!room || this.destroyed) return;
-      const player = this.findPlayerBySocket(room, conn.peer);
-      if (!player || player.playerId === room.hostPlayerId) return;
-      this.rooms.disconnect(room, player);
-      if (this.voiceRoster.delete(player.playerId)) {
-        this.broadcastVoiceRoster();
-      }
-      this.emitToAll(EV.playerLeft, {
-        playerId: player.playerId,
-        playerName: player.playerName,
-        permanent: false,
-      });
-      this.broadcastRoom();
-      saveHostRoom(room);
-    };
+      if (!room) return;
+      const player = this.findPlayerBySocket(room, clientId);
+      const id = optionalString(msg.id, 40);
+      if (!player || !id || typeof msg.emoji !== "string" || !REACTIONS.includes(msg.emoji)) return;
+      const payload = { id, from: player.playerId, emoji: msg.emoji };
+      this.sink.onEvent(EV.reaction, payload);
+      this.broadcastGuests(EV.reaction, payload);
+      return;
+    }
+    if (msg.kind === "rtc-signal") {
+      this.relaySignal(clientId, msg.signal);
+      return;
+    }
+    if (msg.kind === "voice-state") {
+      this.updateVoiceState(clientId, msg.state);
+    }
+  }
 
-    conn.on("close", handleClose);
-    conn.on("error", handleClose);
+  private handleGuestDisconnect(clientId: string) {
+    this.connectedGuests.delete(clientId);
+    this.updateOpenPeers();
+    const room = this.room;
+    if (!room || this.destroyed) return;
+    const player = this.findPlayerBySocket(room, clientId);
+    if (!player || player.playerId === room.hostPlayerId) return;
+    this.rooms.disconnect(room, player);
+    if (this.voiceRoster.delete(player.playerId)) {
+      this.broadcastVoiceRoster();
+    }
+    this.emitToAll(EV.playerLeft, {
+      playerId: player.playerId,
+      playerName: player.playerName,
+      permanent: false,
+    });
+    this.broadcastRoom();
+    saveHostRoom(room);
   }
 
   private executeEvent(senderSocketId: string, event: string, payload: unknown): Ack<{ session?: Session }> {
@@ -423,16 +405,6 @@ export class HostPeerServer {
     try {
       if (event === EV.joinRoom) {
         const { player, kind } = this.rooms.join(payload, senderSocketId);
-        // Close any stale connection if the same player reconnected from a new peer id.
-        for (const [peerId, c] of this.connections) {
-          if (peerId !== senderSocketId && this.findPlayerBySocket(room, peerId)?.playerId === player.playerId) {
-            try {
-              c.close();
-            } catch {
-              // ignore
-            }
-          }
-        }
         const joinedEvent = kind === "joined" ? EV.playerJoined : EV.playerReconnected;
         this.emitExcept(senderSocketId, joinedEvent, {
           playerId: player.playerId,
@@ -459,13 +431,7 @@ export class HostPeerServer {
         }
         const { roomClosed } = this.rooms.leave(room, player);
         this.voiceRoster.delete(player.playerId);
-        const conn = this.connections.get(senderSocketId);
-        this.connections.delete(senderSocketId);
-        try {
-          conn?.close();
-        } catch {
-          // ignore
-        }
+        this.connectedGuests.delete(senderSocketId);
         this.updateOpenPeers();
         if (roomClosed) {
           forgetHostRoom(room.roomCode);
@@ -562,14 +528,11 @@ export class HostPeerServer {
         if (target.socketId === HOST_SOCKET_ID) {
           this.sink.onEvent(EV.voiceModerated, { muted: payload.muted });
         } else if (target.socketId) {
-          const conn = this.connections.get(target.socketId);
-          if (conn?.open) {
-            this.safeSend(conn, {
-              kind: "event",
-              event: EV.voiceModerated,
-              payload: { muted: payload.muted },
-            });
-          }
+          this.sendToGuest(
+            target.socketId,
+            { kind: "event", event: EV.voiceModerated, payload: { muted: payload.muted } },
+            1,
+          );
         }
         this.broadcastVoiceRoster();
         return { ok: true };
@@ -578,7 +541,7 @@ export class HostPeerServer {
       return { ok: false, error: "Unsupported action." };
     } catch (err) {
       const error = err instanceof GameError ? err.message : "Something went wrong.";
-      if (!(err instanceof GameError)) console.error("[host-peer]", err);
+      if (!(err instanceof GameError)) console.error("[host-relay]", err);
       return { ok: false, error };
     }
   }
@@ -624,9 +587,8 @@ export class HostPeerServer {
       const snap: RoomSnapshot = this.rooms.snapshot(room, p.playerId);
       if (p.socketId === HOST_SOCKET_ID) {
         this.sink.onEvent(EV.roomState, snap);
-      } else if (p.socketId) {
-        const conn = this.connections.get(p.socketId);
-        if (conn?.open) this.safeSend(conn, { kind: "event", event: EV.roomState, payload: snap });
+      } else if (p.socketId && this.connectedGuests.has(p.socketId)) {
+        this.sendToGuest(p.socketId, { kind: "event", event: EV.roomState, payload: snap }, 1);
       }
     }
   }
@@ -640,15 +602,37 @@ export class HostPeerServer {
     if (excludedSocketId !== HOST_SOCKET_ID) {
       this.sink.onEvent(event, payload);
     }
-    this.broadcastGuests(event, payload, excludedSocketId);
+    for (const id of this.connectedGuests) {
+      if (id !== excludedSocketId) {
+        this.sendToGuest(id, { kind: "event", event, payload }, 1);
+      }
+    }
   }
 
-  private broadcastGuests(event: string, payload: unknown, excludedPeerId?: string) {
+  private broadcastGuests(event: string, payload: unknown) {
+    const room = this.room;
+    if (!room || !this.client?.connected) return;
     const msg: EventMessage = { kind: "event", event, payload };
-    for (const [peerId, conn] of this.connections) {
-      if (peerId !== excludedPeerId && conn.open) {
-        this.safeSend(conn, msg);
-      }
+    try {
+      this.client.publish(broadcastTopic(room.roomCode), JSON.stringify(msg), {
+        qos: event === EV.reaction ? 0 : 1,
+        retain: false,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  private sendToGuest(clientId: string, msg: HostToGuestPayload, qos: 0 | 1 = 1) {
+    const room = this.room;
+    if (!room || !this.client?.connected) return;
+    try {
+      this.client.publish(guestTopic(room.roomCode, clientId), JSON.stringify(msg), {
+        qos,
+        retain: false,
+      });
+    } catch {
+      // ignore
     }
   }
 
@@ -659,10 +643,10 @@ export class HostPeerServer {
       return;
     }
     const ids: string[] = [];
-    for (const [peerId, conn] of this.connections) {
-      if (!conn.open) continue;
-      const p = this.findPlayerBySocket(room, peerId);
-      if (p) ids.push(p.playerId);
+    for (const p of room.players.values()) {
+      if (p.socketId && p.socketId !== HOST_SOCKET_ID && this.connectedGuests.has(p.socketId)) {
+        ids.push(p.playerId);
+      }
     }
     this.sink.onOpenPeers(ids);
   }
@@ -679,8 +663,7 @@ export class HostPeerServer {
     if (target.socketId === HOST_SOCKET_ID) {
       this.sink.onEvent(EV.rtcSignal, forwarded);
     } else {
-      const conn = this.connections.get(target.socketId);
-      if (conn?.open) this.safeSend(conn, { kind: "event", event: EV.rtcSignal, payload: forwarded });
+      this.sendToGuest(target.socketId, { kind: "event", event: EV.rtcSignal, payload: forwarded }, 0);
     }
   }
 
@@ -701,27 +684,18 @@ export class HostPeerServer {
       participants: Object.fromEntries(this.voiceRoster),
     });
   }
-
-  private safeSend(conn: DataConnection, msg: WireMessage) {
-    try {
-      conn.send(msg);
-    } catch {
-      // Connection closed mid-send; close handler cleans up.
-    }
-  }
 }
 
 /* ------------------------------------------------------------------ */
-/* Guest PeerJS client connecting to the host's browser               */
+/* Guest client connecting to the host's room over WSS relay          */
 /* ------------------------------------------------------------------ */
 
 export class GuestPeerClient {
-  private peer: Peer | null = null;
-  private conn: DataConnection | null = null;
+  private client: MqttClient | null = null;
+  private clientId = `ns-g-${newId().replace(/-/g, "").slice(0, 16)}`;
   private pending = new Map<string, { resolve: (res: Ack) => void; timer: ReturnType<typeof setTimeout> }>();
-  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
-  private reconnectAttempt = 0;
   private destroyed = false;
+  private connected = false;
   private roomCode: string | null = null;
   private unloadHandler: (() => void) | null = null;
   private hostPlayerId: string | null = null;
@@ -729,7 +703,7 @@ export class GuestPeerClient {
   constructor(private sink: TransportSink) {}
 
   get isConnected(): boolean {
-    return !this.destroyed && !!this.conn?.open;
+    return !this.destroyed && this.connected && Boolean(this.client?.connected);
   }
 
   setHostPlayerId(id: string | null) {
@@ -737,45 +711,53 @@ export class GuestPeerClient {
     this.syncOpenPeers();
   }
 
-  async joinRoom(payload: { roomCode: string; playerName: string; playerId?: string; token?: string }): Promise<Ack<{ session: { roomCode: string; playerId: string; token: string } }>> {
+  async joinRoom(payload: {
+    roomCode: string;
+    playerName: string;
+    playerId?: string;
+    token?: string;
+  }): Promise<Ack<{ session: { roomCode: string; playerId: string; token: string } }>> {
     const code = payload.roomCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (!code) return { ok: false, error: "Enter a room code." };
     this.roomCode = code;
 
-    let connected = false;
-    let lastErr: unknown = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        await this.connectOnce(code, 9000);
-        connected = true;
-        break;
-      } catch (err) {
-        lastErr = err;
-        // Don't retry if the room code explicitly does not exist or browser lacks WebRTC.
-        if (err instanceof Error && err.message.startsWith("No game found")) break;
-        if (err instanceof Error && err.message.includes("does not support WebRTC")) break;
-        if (attempt === 0) await delay(500);
-      }
-    }
-
-    if (!connected) {
+    try {
+      await this.connectBroker(code);
+    } catch (err) {
       this.destroy();
-      const message =
-        lastErr instanceof Error
-          ? lastErr.message
-          : "No game found with that code. Check it and try again.";
-      return { ok: false, error: message };
+      return {
+        ok: false,
+        error:
+          err instanceof Error
+            ? err.message
+            : "Could not connect to the game relay service. Check your connection and try again.",
+      };
     }
 
-    const res = await this.request<{ session: { roomCode: string; playerId: string; token: string } }>(
+    // Retry joinRoom RPC once in case host was mid-reconnect.
+    let res = await this.request<{ session: { roomCode: string; playerId: string; token: string } }>(
       EV.joinRoom,
       payload,
+      3500,
     );
-    if (!res.ok) {
-      this.destroy();
-      return res;
+    if (!res.ok && res.error.includes("didn't respond") && !this.destroyed) {
+      await delay(400);
+      res = await this.request<{ session: { roomCode: string; playerId: string; token: string } }>(
+        EV.joinRoom,
+        payload,
+        4000,
+      );
     }
 
+    if (!res.ok) {
+      const errMsg = res.error.includes("didn't respond")
+        ? "No game found with that code, or the host isn't connected right now."
+        : res.error;
+      this.destroy();
+      return { ok: false, error: errMsg };
+    }
+
+    this.connected = true;
     this.sink.onConnect();
     this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
     this.syncOpenPeers();
@@ -785,33 +767,25 @@ export class GuestPeerClient {
   async connectExisting(roomCode: string): Promise<void> {
     const code = roomCode.toUpperCase().replace(/[^A-Z0-9]/g, "");
     this.roomCode = code;
-    if (this.conn?.open) {
+    if (this.isConnected) {
       this.sink.onConnect();
       return;
     }
 
-    // Retry briefly in case the host is mid-refresh.
-    let lastErr: unknown;
-    for (let i = 0; i < 4; i++) {
-      if (this.destroyed) throw new Error("Disconnected");
-      try {
-        await this.connectOnce(code);
-        this.reconnectAttempt = 0;
-        this.sink.onConnect();
-        this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
-        this.syncOpenPeers();
-        return;
-      } catch (err) {
-        lastErr = err;
-        if (i < 3) await delay(1200);
-      }
+    try {
+      await this.connectBroker(code);
+      this.connected = true;
+      this.sink.onConnect();
+      this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
+      this.syncOpenPeers();
+    } catch (err) {
+      this.sink.onConnectError();
+      throw err instanceof Error ? err : new Error("Could not connect to host.");
     }
-    this.sink.onConnectError();
-    throw lastErr instanceof Error ? lastErr : new Error("Could not connect to host.");
   }
 
   async request<T = object>(event: string, payload?: unknown, timeoutMs = 8000): Promise<Ack<T>> {
-    if (!this.conn?.open) {
+    if (!this.client?.connected || !this.roomCode) {
       return {
         ok: false,
         error: "Can't reach the host right now. Make sure the host still has the room open, then try again.",
@@ -830,49 +804,25 @@ export class GuestPeerClient {
         timer,
       });
 
-      try {
-        this.conn!.send({ kind: "rpc", reqId, event, payload } satisfies RpcMessage);
-      } catch {
-        clearTimeout(timer);
-        this.pending.delete(reqId);
-        resolve({ ok: false, error: "Connection lost before the message could be sent." });
-      }
+      this.sendToHost({ kind: "rpc", reqId, event, payload }, 1);
     });
   }
 
   sendReaction(id: string, emoji: string) {
-    if (!this.conn?.open) return;
-    try {
-      this.conn.send({ kind: "reaction", id, emoji } satisfies ReactionWire);
-    } catch {
-      // ignore
-    }
+    this.sendToHost({ kind: "reaction", id, emoji }, 0);
   }
 
   sendSignal(signal: RtcSignal) {
-    if (!this.conn?.open) return;
-    try {
-      this.conn.send({ kind: "rtc-signal", signal } satisfies SignalWire);
-    } catch {
-      // ignore
-    }
+    this.sendToHost({ kind: "rtc-signal", signal }, 0);
   }
 
   sendVoiceState(state: VoiceParticipantState) {
-    if (!this.conn?.open) return;
-    try {
-      this.conn.send({ kind: "voice-state", state } satisfies VoiceWire);
-    } catch {
-      // ignore
-    }
+    this.sendToHost({ kind: "voice-state", state }, 1);
   }
 
   destroy() {
     this.destroyed = true;
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+    this.connected = false;
     if (this.unloadHandler && typeof window !== "undefined") {
       window.removeEventListener("pagehide", this.unloadHandler);
       this.unloadHandler = null;
@@ -883,46 +833,60 @@ export class GuestPeerClient {
     }
     this.pending.clear();
     this.sink.onOpenPeers([]);
-    this.closeTransportOnly();
+    if (this.client) {
+      if (this.client.connected && this.roomCode) {
+        this.sendToHost({ kind: "bye" }, 0);
+      }
+      try {
+        this.client.end(true);
+      } catch {
+        // ignore
+      }
+      this.client = null;
+    }
   }
 
   /* ---------------------------------------------------------------- */
 
-  private closeTransportOnly() {
-    if (this.conn) {
+  private async connectBroker(roomCode: string): Promise<void> {
+    if (this.client) {
       try {
-        this.conn.close();
+        this.client.end(true);
       } catch {
         // ignore
       }
-      this.conn = null;
+      this.client = null;
     }
-    if (this.peer) {
-      try {
-        this.peer.destroy();
-      } catch {
-        // ignore
-      }
-      this.peer = null;
-    }
-  }
 
-  private async connectOnce(roomCode: string, timeoutMs = 12_000): Promise<void> {
-    this.closeTransportOnly();
-    const PeerCtor = await loadPeerClass();
+    const connect = await loadMqttConnect();
     if (this.destroyed) throw new Error("Disconnected");
 
-    const peer = new PeerCtor({
-      config: { iceServers: getIceServers() },
-      debug: 0,
+    const myTopic = guestTopic(roomCode, this.clientId);
+    const allTopic = broadcastTopic(roomCode);
+
+    const client = connect(getBrokerUrl(), {
+      clientId: this.clientId,
+      clean: true,
+      keepalive: 25,
+      connectTimeout: 8000,
+      reconnectPeriod: 1500,
+      protocolVersion: 4,
+      will: {
+        topic: hostTopic(roomCode),
+        payload: JSON.stringify({ clientId: this.clientId, msg: { kind: "bye" } } satisfies GuestEnvelope),
+        qos: 1,
+        retain: false,
+      },
     });
-    this.peer = peer;
+    this.client = client;
 
     if (!this.unloadHandler && typeof window !== "undefined") {
       this.unloadHandler = () => {
         try {
-          this.conn?.close();
-          this.peer?.destroy();
+          if (this.client?.connected && this.roomCode) {
+            this.sendToHost({ kind: "bye" }, 0);
+          }
+          this.client?.end(true);
         } catch {
           // ignore
         }
@@ -932,65 +896,82 @@ export class GuestPeerClient {
 
     await new Promise<void>((resolve, reject) => {
       let settled = false;
-      let conn: DataConnection | null = null;
-
-      const fail = (message: string) => {
+      const timer = setTimeout(() => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
-        if (this.peer === peer) this.closeTransportOnly();
-        reject(new Error(message));
-      };
-
-      const timer = setTimeout(() => {
-        fail("Couldn't reach the host's room. Make sure the host still has the game open and try again.");
-      }, timeoutMs);
-
-      peer.on("error", (err) => {
-        const type = peerErrorType(err);
-        if (type === "peer-unavailable") {
-          fail("No game found with that code. Check it and make sure the host still has the room open.");
-          return;
+        try {
+          client.end(true);
+        } catch {
+          // ignore
         }
-        if (type === "browser-incompatible") {
-          fail("This browser does not support WebRTC peer-to-peer connections.");
-          return;
-        }
-        if (!settled) {
-          fail("Could not connect to the P2P signaling server. Check your internet connection and try again.");
-        }
-      });
+        reject(new Error("Timed out connecting to the game relay service. Check your connection and try again."));
+      }, 9000);
 
-      peer.once("open", () => {
-        if (this.destroyed) {
-          fail("Disconnected");
-          return;
-        }
-        conn = peer.connect(hostPeerId(roomCode), {
-          reliable: true,
-          serialization: "json",
-        });
-        this.conn = conn;
-
-        conn.once("open", () => {
+      client.once("connect", () => {
+        client.subscribe([myTopic, allTopic], { qos: 1 }, (err) => {
           if (settled) return;
           settled = true;
           clearTimeout(timer);
-          this.attachConnectionListeners(conn!);
+          if (err) {
+            try {
+              client.end(true);
+            } catch {
+              // ignore
+            }
+            reject(new Error("Could not join the game room channel."));
+            return;
+          }
           resolve();
         });
+      });
 
-        conn.once("error", () => {
-          fail("Could not open a peer-to-peer channel to the host.");
-        });
+      client.once("error", () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        try {
+          client.end(true);
+        } catch {
+          // ignore
+        }
+        reject(new Error("Could not connect to the game relay service. Check your internet connection and try again."));
       });
     });
-  }
 
-  private attachConnectionListeners(conn: DataConnection) {
-    conn.on("data", (raw) => {
-      if (this.destroyed || !isObjectRecord(raw)) return;
-      const msg = raw as WireMessage;
+    if (this.destroyed) {
+      client.end(true);
+      return;
+    }
+
+    client.on("connect", () => {
+      if (this.destroyed) return;
+      client.subscribe([myTopic, allTopic], { qos: 1 }, () => {
+        this.connected = true;
+        this.sink.onConnect();
+        this.syncOpenPeers();
+      });
+    });
+
+    client.on("offline", () => {
+      if (this.destroyed) return;
+      this.connected = false;
+      this.sink.onOpenPeers([]);
+      this.sink.onDisconnect();
+    });
+
+    client.on("close", () => {
+      if (this.destroyed) return;
+      this.connected = false;
+      this.sink.onOpenPeers([]);
+      this.sink.onDisconnect();
+    });
+
+    client.on("message", (_t, buf) => {
+      if (this.destroyed) return;
+      const raw = parseJsonPayload(buf);
+      if (!isObjectRecord(raw)) return;
+      const msg = raw as HostToGuestPayload;
+
       if (msg.kind === "ack" && typeof msg.reqId === "string") {
         const entry = this.pending.get(msg.reqId);
         if (entry) {
@@ -1000,7 +981,12 @@ export class GuestPeerClient {
         }
         return;
       }
+
       if (msg.kind === "event" && typeof msg.event === "string") {
+        if (msg.event === "host-ready") {
+          this.sink.onConnect();
+          return;
+        }
         if (msg.event === ROOM_CLOSED_EVENT) {
           const reason =
             isObjectRecord(msg.payload) && typeof msg.payload.reason === "string"
@@ -1017,49 +1003,20 @@ export class GuestPeerClient {
         this.sink.onEvent(msg.event, msg.payload);
       }
     });
-
-    const onDrop = () => {
-      if (this.destroyed || this.conn !== conn) return;
-      this.conn = null;
-      for (const p of this.pending.values()) {
-        clearTimeout(p.timer);
-        p.resolve({ ok: false, error: "Connection lost." });
-      }
-      this.pending.clear();
-      this.sink.onOpenPeers([]);
-      this.sink.onDisconnect();
-      this.scheduleReconnect();
-    };
-
-    conn.on("close", onDrop);
-    conn.on("error", onDrop);
   }
 
-  private scheduleReconnect() {
-    if (this.destroyed || !this.roomCode || this.reconnectTimer) return;
-    if (this.reconnectAttempt >= 6) {
-      this.sink.onConnectError();
-      return;
+  private sendToHost(msg: GuestToHostPayload, qos: 0 | 1) {
+    if (!this.client?.connected || !this.roomCode) return;
+    const envelope: GuestEnvelope = { clientId: this.clientId, msg };
+    try {
+      this.client.publish(hostTopic(this.roomCode), JSON.stringify(envelope), { qos, retain: false });
+    } catch {
+      // ignore
     }
-    const waitMs = Math.min(1200 * (this.reconnectAttempt + 1), 4000);
-    this.reconnectAttempt += 1;
-    this.reconnectTimer = setTimeout(() => {
-      this.reconnectTimer = null;
-      if (this.destroyed || !this.roomCode) return;
-      void this.connectOnce(this.roomCode)
-        .then(() => {
-          this.reconnectAttempt = 0;
-          this.sink.onConnect();
-          this.syncOpenPeers();
-        })
-        .catch(() => {
-          if (!this.destroyed) this.scheduleReconnect();
-        });
-    }, waitMs);
   }
 
   private syncOpenPeers() {
-    if (this.conn?.open && this.hostPlayerId) {
+    if (this.isConnected && this.hostPlayerId) {
       this.sink.onOpenPeers([this.hostPlayerId]);
     } else {
       this.sink.onOpenPeers([]);

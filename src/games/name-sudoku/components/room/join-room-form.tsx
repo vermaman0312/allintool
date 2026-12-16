@@ -8,7 +8,7 @@ import { ArrowLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LIMITS } from "../../shared/constants";
 import { api, setActiveSession } from "../../services/socket/socket-client";
-import { getPlayer, getSession, saveSession } from "../../services/storage/storage";
+import { getHostRoom, getPlayer, getSession, saveSession } from "../../services/storage/storage";
 import { useGameStore } from "../../store/game-store";
 import { GameLogo } from "../common/game-logo";
 import { Button, Card, ErrorBanner, Field, inputClass } from "../common/ui";
@@ -39,13 +39,15 @@ export function JoinRoomForm() {
     setBusy(true);
     setServerError(null);
     useGameStore.getState().reset();
-    // If this device already has a seat in the room, reclaim it.
+    // If this device already has a non-host seat in the room, reclaim it.
     const existing = getSession(code);
+    const hostRoom = getHostRoom(code);
+    const reclaim = existing && hostRoom?.hostPlayerId !== existing.playerId ? existing : null;
     const res = await api.joinRoom({
       roomCode: code,
       playerName: playerName.trim(),
-      playerId: existing?.playerId,
-      token: existing?.token,
+      playerId: reclaim?.playerId,
+      token: reclaim?.token,
     });
     if (!res.ok) {
       setBusy(false);
