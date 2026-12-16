@@ -17,11 +17,7 @@ export const HOST_SOCKET_ID = "host-local";
 const PEER_PREFIX = "allintools-ns-";
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
-  {
-    urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"],
-    username: "peerjs",
-    credential: "peerjsp",
-  },
+  { urls: "stun:stun.cloudflare.com:3478" },
 ];
 
 export const ROOM_CLOSED_EVENT = "room-closed";
@@ -101,6 +97,8 @@ export class HostPeerServer {
   private voiceRoster = new Map<string, VoiceParticipantState>();
   private destroyed = false;
   private unloadHandler: (() => void) | null = null;
+  private keepAliveHandler: (() => void) | null = null;
+  private keepAliveTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(private sink: TransportSink) {}
 
@@ -190,6 +188,15 @@ export class HostPeerServer {
 
   destroy() {
     this.destroyed = true;
+    if (this.keepAliveTimer) {
+      clearInterval(this.keepAliveTimer);
+      this.keepAliveTimer = null;
+    }
+    if (this.keepAliveHandler && typeof window !== "undefined") {
+      window.removeEventListener("online", this.keepAliveHandler);
+      document.removeEventListener("visibilitychange", this.keepAliveHandler);
+      this.keepAliveHandler = null;
+    }
     if (this.unloadHandler && typeof window !== "undefined") {
       window.removeEventListener("pagehide", this.unloadHandler);
       this.unloadHandler = null;
@@ -327,6 +334,22 @@ export class HostPeerServer {
         }
       };
       window.addEventListener("pagehide", this.unloadHandler);
+    }
+
+    if (!this.keepAliveHandler && typeof window !== "undefined") {
+      this.keepAliveHandler = () => {
+        if (this.destroyed || !this.peer || this.peer.destroyed) return;
+        if (this.peer.disconnected) {
+          try {
+            this.peer.reconnect();
+          } catch {
+            // ignore
+          }
+        }
+      };
+      window.addEventListener("online", this.keepAliveHandler);
+      document.addEventListener("visibilitychange", this.keepAliveHandler);
+      this.keepAliveTimer = setInterval(this.keepAliveHandler, 20_000);
     }
   }
 
@@ -719,13 +742,27 @@ export class GuestPeerClient {
     if (!code) return { ok: false, error: "Enter a room code." };
     this.roomCode = code;
 
-    try {
-      await this.connectOnce(code);
-    } catch (err) {
+    let connected = false;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        await this.connectOnce(code, 9000);
+        connected = true;
+        break;
+      } catch (err) {
+        lastErr = err;
+        // Don't retry if the room code explicitly does not exist or browser lacks WebRTC.
+        if (err instanceof Error && err.message.startsWith("No game found")) break;
+        if (err instanceof Error && err.message.includes("does not support WebRTC")) break;
+        if (attempt === 0) await delay(500);
+      }
+    }
+
+    if (!connected) {
       this.destroy();
       const message =
-        err instanceof Error
-          ? err.message
+        lastErr instanceof Error
+          ? lastErr.message
           : "No game found with that code. Check it and try again.";
       return { ok: false, error: message };
     }
@@ -870,7 +907,7 @@ export class GuestPeerClient {
     }
   }
 
-  private async connectOnce(roomCode: string): Promise<void> {
+  private async connectOnce(roomCode: string, timeoutMs = 12_000): Promise<void> {
     this.closeTransportOnly();
     const PeerCtor = await loadPeerClass();
     if (this.destroyed) throw new Error("Disconnected");
@@ -901,12 +938,13 @@ export class GuestPeerClient {
         if (settled) return;
         settled = true;
         clearTimeout(timer);
+        if (this.peer === peer) this.closeTransportOnly();
         reject(new Error(message));
       };
 
       const timer = setTimeout(() => {
         fail("Couldn't reach the host's room. Make sure the host still has the game open and try again.");
-      }, 15_000);
+      }, timeoutMs);
 
       peer.on("error", (err) => {
         const type = peerErrorType(err);

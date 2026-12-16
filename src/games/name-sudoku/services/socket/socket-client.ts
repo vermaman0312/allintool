@@ -50,6 +50,12 @@ export interface GameSocket {
 let hostServer: HostPeerServer | null = null;
 let guestClient: GuestPeerClient | null = null;
 let connectPromise: Promise<GameSocket> | null = null;
+let pendingTeardownHook: (() => void) | null = null;
+
+/** Registers a callback to cancel any delayed room-exit disconnect timer. */
+export function registerPendingDisconnectCanceller(fn: (() => void) | null) {
+  pendingTeardownHook = fn;
+}
 
 const listeners = new Map<string, Set<GenericHandler>>();
 
@@ -69,6 +75,7 @@ const sink: TransportSink = {
 };
 
 function teardownTransport() {
+  pendingTeardownHook?.();
   connectPromise = null;
   if (hostServer) {
     hostServer.destroy();

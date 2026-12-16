@@ -6,6 +6,7 @@ import {
   disconnectSocket,
   ensureConnected,
   getSocket,
+  registerPendingDisconnectCanceller,
   setActiveSession,
 } from "../services/socket/socket-client";
 import { forgetSession, getPlayer, getSession } from "../services/storage/storage";
@@ -15,6 +16,15 @@ import { useGameStore } from "../store/game-store";
 // (React dev mode, fast navigation back) doesn't flash "lost connection".
 let pendingDisconnect: ReturnType<typeof setTimeout> | null = null;
 
+function cancelPendingDisconnect() {
+  if (pendingDisconnect) {
+    clearTimeout(pendingDisconnect);
+    pendingDisconnect = null;
+  }
+}
+
+registerPendingDisconnectCanceller(cancelPendingDisconnect);
+
 /** Sits this tab in `roomCode` using the saved session; keeps it there. */
 export function useGameRoom(roomCode: string, hasSession: boolean) {
   useEffect(() => {
@@ -22,10 +32,7 @@ export function useGameRoom(roomCode: string, hasSession: boolean) {
     const session = getSession(roomCode);
     if (!session) return;
 
-    if (pendingDisconnect) {
-      clearTimeout(pendingDisconnect);
-      pendingDisconnect = null;
-    }
+    cancelPendingDisconnect();
     setActiveSession(session, getPlayer().playerName);
 
     const socket = getSocket();

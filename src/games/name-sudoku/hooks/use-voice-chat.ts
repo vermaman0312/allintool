@@ -121,6 +121,10 @@ function voicePeerIdsFromStore(): string[] {
 }
 
 export async function joinVoiceChat() {
+  if (pendingTeardown) {
+    clearTimeout(pendingTeardown);
+    pendingTeardown = null;
+  }
   const voice = useVoiceStore.getState();
   if (voice.joined || voice.connecting) return;
 
