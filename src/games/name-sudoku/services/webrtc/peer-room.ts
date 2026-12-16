@@ -201,6 +201,34 @@ export class HostPeerServer {
     return this.executeEvent(HOST_SOCKET_ID, event, payload);
   }
 
+  async leaveAsHost(): Promise<Ack> {
+    const room = this.room;
+    if (!room) return { ok: true };
+    const code = room.roomCode;
+    if (this.client?.connected) {
+      const msg: EventMessage = {
+        kind: "event",
+        event: ROOM_CLOSED_EVENT,
+        payload: { reason: "The host ended the game." },
+      };
+      await new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, 600);
+        try {
+          this.client!.publish(broadcastTopic(code), JSON.stringify(msg), { qos: 1, retain: false }, () => {
+            clearTimeout(timer);
+            resolve();
+          });
+        } catch {
+          clearTimeout(timer);
+          resolve();
+        }
+      });
+    }
+    forgetHostRoom(code);
+    this.destroy();
+    return { ok: true };
+  }
+
   sendLocalReaction(id: string, emoji: string) {
     const room = this.room;
     if (!room || !REACTIONS.includes(emoji)) return;
@@ -424,9 +452,7 @@ export class HostPeerServer {
 
       if (event === EV.leaveRoom) {
         if (player.playerId === room.hostPlayerId) {
-          this.broadcastGuests(ROOM_CLOSED_EVENT, { reason: "The host ended the game." });
-          forgetHostRoom(room.roomCode);
-          this.destroy();
+          void this.leaveAsHost();
           return { ok: true };
         }
         const { roomClosed } = this.rooms.leave(room, player);

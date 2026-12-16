@@ -247,7 +247,10 @@ export const api = {
     }
     return res;
   },
-  leaveRoom: () => request(EV.leaveRoom),
+  leaveRoom: async () => {
+    if (hostServer) return hostServer.leaveAsHost();
+    return request(EV.leaveRoom);
+  },
   updateConfig: (p: UpdateConfigPayload) => request(EV.updateConfig, p),
   startGame: (p: RoundStartPayload) => request(EV.startGame, p),
   nextRound: (p: RoundStartPayload) => request(EV.nextRound, p),
