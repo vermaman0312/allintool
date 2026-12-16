@@ -57,42 +57,13 @@ import {
   startRandomMatchmaking,
   type LudoRoomConnection,
 } from "../services/ludo-mqtt";
+import "../ludo.css";
+import { AnimatedDice } from "./ludo-dice";
 import { LudoBoard } from "./ludo-board";
 import { LudoVoiceBar } from "./ludo-voice-bar";
 
 const REACTIONS = ["👏", "😂", "🔥", "😮", "🎉", "👍"];
 const STORAGE_NAME_KEY = "allintools:ludo-player-name";
-
-function DiceFaces({ value, rolling }: { value: number | null; rolling: boolean }) {
-  const pips: Record<number, number[]> = {
-    1: [4],
-    2: [0, 8],
-    3: [0, 4, 8],
-    4: [0, 2, 6, 8],
-    5: [0, 2, 4, 6, 8],
-    6: [0, 2, 3, 5, 6, 8],
-  };
-  const dots = value ? pips[value] ?? [4] : [4];
-
-  return (
-    <div
-      className={cn(
-        "grid size-16 grid-cols-3 grid-rows-3 gap-1.5 rounded-2xl border-2 border-sidebar-border bg-white p-2.5 shadow-md transition-transform",
-        rolling && "animate-spin",
-      )}
-    >
-      {Array.from({ length: 9 }, (_, i) => (
-        <span
-          key={i}
-          className={cn(
-            "m-auto size-2.5 rounded-full transition-opacity",
-            dots.includes(i) ? "bg-slate-900 opacity-100" : "opacity-0",
-          )}
-        />
-      ))}
-    </div>
-  );
-}
 
 export function LudoGame() {
   const searchParams = useSearchParams();
@@ -130,7 +101,8 @@ export function LudoGame() {
   const [voiceMap, setVoiceMap] = useState<VoiceParticipantsMap>({});
   const [onlineConn, setOnlineConn] = useState<LudoRoomConnection | null>(null);
   const onlineConnRef = useRef<LudoRoomConnection | null>(null);
-  const [diceAnim, setDiceAnim] = useState(false);
+  const [boardAnimating, setBoardAnimating] = useState(false);
+  const [diceRolling, setDiceRolling] = useState(false);
   const [reactions, setReactions] = useState<LudoReaction[]>([]);
   const [copiedCode, setCopiedCode] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -397,11 +369,11 @@ export function LudoGame() {
   /* ---------------- Offline Bot Turn Driver ---------------- */
 
   useEffect(() => {
-    if (onlineConn || !gameState || gameState.phase !== "playing") return;
+    if (onlineConn || !gameState || gameState.phase !== "playing" || boardAnimating || diceRolling) return;
     const active = gameState.players[gameState.turnIndex];
     if (!active || active.control !== "bot") return;
 
-    const delay = botSpeed === "fast" ? 320 : 650;
+    const delay = botSpeed === "fast" ? (gameState.canRoll ? 360 : 420) : (gameState.canRoll ? 650 : 680);
     const timer = setTimeout(() => {
       setGameState((prev) => {
         if (!prev || prev.phase !== "playing") return prev;
@@ -417,17 +389,14 @@ export function LudoGame() {
     }, delay);
 
     return () => clearTimeout(timer);
-  }, [gameState, onlineConn, botSpeed]);
+  }, [gameState, onlineConn, botSpeed, boardAnimating, diceRolling]);
 
   /* ---------------- Local Human + Online Actions ---------------- */
 
   const handleRoll = async () => {
-    if (!gameState || gameState.phase !== "playing" || !gameState.canRoll) return;
+    if (!gameState || gameState.phase !== "playing" || !gameState.canRoll || boardAnimating || diceRolling) return;
     const active = gameState.players[gameState.turnIndex];
     if (!active || active.control !== "human") return;
-
-    setDiceAnim(true);
-    setTimeout(() => setDiceAnim(false), 260);
 
     if (onlineConn) {
       if (active.id !== onlineConn.selfId) return;
@@ -733,7 +702,9 @@ export function LudoGame() {
             <LudoBoard
               state={gameState}
               canControlTurn={canControlTurn}
+              diceRolling={diceRolling}
               onMoveToken={(idx) => void handleMoveToken(idx)}
+              onAnimatingChange={setBoardAnimating}
             />
           </Panel>
 
@@ -808,25 +779,27 @@ export function LudoGame() {
                     </p>
                   </div>
 
-                  <button
-                    type="button"
-                    disabled={!canControlTurn || !gameState.canRoll}
-                    onClick={() => void handleRoll()}
-                    aria-label="Roll dice"
-                    className={cn(
-                      "rounded-2xl transition-all outline-none focus-visible:ring-4 focus-visible:ring-primary/30",
-                      canControlTurn && gameState.canRoll
-                        ? "cursor-pointer hover:scale-105 active:scale-95"
-                        : "cursor-default opacity-80",
-                    )}
-                  >
-                    <DiceFaces value={gameState.dice} rolling={diceAnim} />
-                  </button>
+                  <AnimatedDice
+                    value={gameState.dice}
+                    rollTrigger={
+                      gameState.lastEvent &&
+                      (gameState.lastEvent.kind === "roll" ||
+                        gameState.lastEvent.kind === "skip" ||
+                        gameState.lastEvent.kind === "three-sixes")
+                        ? gameState.lastEvent.at
+                        : null
+                    }
+                    activeColor={activePlayer?.color ?? "red"}
+                    canRoll={gameState.canRoll}
+                    disabled={!canControlTurn || !gameState.canRoll || boardAnimating || diceRolling}
+                    onRoll={() => void handleRoll()}
+                    onRollingChange={setDiceRolling}
+                  />
                 </div>
 
                 <Button
                   size="lg"
-                  disabled={!canControlTurn || !gameState.canRoll}
+                  disabled={!canControlTurn || !gameState.canRoll || boardAnimating || diceRolling}
                   onClick={() => void handleRoll()}
                   className="w-full"
                 >
