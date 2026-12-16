@@ -2,7 +2,13 @@
 
 import { useRef, useState } from "react";
 import { Check, Download, Film, Headphones, LoaderCircle, Search, Video, X } from "lucide-react";
-import type { VideoInspectResult, VideoQualityOption, VideoSourceKind } from "@/lib/video-extract";
+import { inspectYouTubeInBrowser } from "@/lib/video-client";
+import {
+  deduplicateQualities,
+  type VideoInspectResult,
+  type VideoQualityOption,
+  type VideoSourceKind,
+} from "@/lib/video-parsers";
 import { toolInputClass } from "@/tools/shared/copy-button";
 import { downloadBlob } from "@/tools/shared/download";
 import { formatBytes, safeFileName } from "@/tools/shared/files";
@@ -52,6 +58,47 @@ export function VideoDownloaderTool() {
     abortsRef.current = {};
 
     try {
+      if (targetSource === "youtube") {
+        // Race/run both server API and direct CORS browser endpoints in parallel:
+        // on cloud IPs YouTube often blocks server datacenter IPs, while browser residential IPs succeed cleanly.
+        const serverReq = fetch("/api/video/inspect", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ url: clean, source: "youtube" }),
+        }).then(async (r) => {
+          const d = (await r.json()) as VideoInspectResult & { error?: string };
+          if (!r.ok || !d.qualities?.length) throw new Error(d.error || "Server inspect empty");
+          return d;
+        });
+
+        const [serverRes, browserRes] = await Promise.allSettled([
+          serverReq,
+          inspectYouTubeInBrowser(clean),
+        ]);
+
+        const srv = serverRes.status === "fulfilled" ? serverRes.value : null;
+        const brw = browserRes.status === "fulfilled" ? browserRes.value : null;
+        const base = srv ?? brw;
+
+        if (!base || (!srv?.qualities?.length && !brw?.qualities?.length)) {
+          const msg =
+            serverRes.status === "rejected" && serverRes.reason instanceof Error
+              ? serverRes.reason.message
+              : "No downloadable qualities were found for this YouTube video.";
+          throw new Error(msg);
+        }
+
+        const combined = deduplicateQualities([
+          ...(srv?.qualities ?? []),
+          ...(brw?.qualities ?? []),
+        ]);
+        setResult({
+          ...base,
+          qualities: combined,
+        });
+        return;
+      }
+
       const res = await fetch("/api/video/inspect", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -134,9 +181,22 @@ export function VideoDownloaderTool() {
         throw new Error("Download link unavailable for this option.");
       }
 
-      const res = await fetch(`/api/video/download?${params.toString()}`, {
-        signal: controller.signal,
-      });
+      // For CORS-enabled direct URLs (e.g. Piped), stream straight from the browser first
+      // so large files don't hit serverless proxy timeouts; fall back to /api/video/download on CORS rejection.
+      let res: Response | null = null;
+      if (q.url) {
+        try {
+          const direct = await fetch(q.url, { signal: controller.signal });
+          if (direct.ok && direct.body) res = direct;
+        } catch (err) {
+          if ((err as { name?: string })?.name === "AbortError") throw err;
+        }
+      }
+      if (!res) {
+        res = await fetch(`/api/video/download?${params.toString()}`, {
+          signal: controller.signal,
+        });
+      }
 
       if (!res.ok || !res.body) {
         const msg = await res.text().catch(() => "");
