@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
-import { ToolPage } from "@/components/tool-page";
+import { VideoDownloaderTool } from "@/tools/video-manager/video-downloader-tool";
 
-export const metadata: Metadata = { title: "Video Downloader" };
+export const metadata: Metadata = {
+  title: "Video Downloader",
+  description: "Paste a YouTube or other video URL to view all qualities and download with live progress.",
+};
 
 export default function Page() {
-  return <ToolPage href="/video-manager/video-downloader" />;
+  return <VideoDownloaderTool />;
 }
