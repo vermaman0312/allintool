@@ -294,9 +294,9 @@ export class RoomManager {
     return round;
   }
 
-  /** Host's manual correction for a disputed answer; rescored at once. */
+  /** Manual correction for a disputed answer (host or player); rescored at once. */
   overrideAnswer(room: ServerRoom, player: ServerPlayer, raw: unknown): ServerRound {
-    this.requireHost(room, player);
+    if (player.connectionStatus === "left") throw new GameError("You're no longer in this game.");
     const p = requireObject(raw) as Partial<OverrideAnswerPayload>;
     const round = room.rounds.find((r) => r.roundId === p.roundId);
     if (!round || round.status !== "scored") throw new GameError("That round can't be changed.");

@@ -132,18 +132,16 @@ export function RoundResults({
         </div>
 
         <Tabs.Content value="sheets" className="outline-none">
-          {isHost && (
-            <p className="mb-3 text-[13px] text-sidebar-fg">
-              As host, tap any score to correct a disputed answer — everyone&apos;s scores update instantly.
-            </p>
-          )}
+          <p className="mb-3 text-[13px] text-sidebar-fg">
+            Tap any score to correct a disputed answer — everyone&apos;s scores update instantly.
+          </p>
           <PaperSheetGrid
             round={round}
             players={room.players}
             categories={room.categories}
             me={me}
             winners={winners}
-            canCorrect={isHost}
+            canCorrect
             onCorrect={correct}
           />
         </Tabs.Content>

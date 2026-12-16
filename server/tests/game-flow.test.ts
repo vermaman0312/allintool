@@ -226,12 +226,11 @@ describe("rounds, privacy, STOP and scoring", () => {
     // Mumbai, Maharashtra, Manipur 10 each; Atal empty 0.
     assert.deepEqual(totals, { Aman: 30, Anku: 40, Siku: 25, Atal: 20 });
 
-    // Host correction: "Muse" is not an animal.
+    // Answer correction: "Muse" is not an animal (any player can correct).
     const animal = catIds(aman)[0];
-    assert.equal((await anku.call("override-answer", { roundId, playerId: atal.session.playerId, categoryId: animal, valid: false })).ok, false, "host only");
-    assert.ok((await aman.call("override-answer", { roundId, playerId: atal.session.playerId, categoryId: animal, valid: false })).ok);
+    assert.ok((await anku.call("override-answer", { roundId, playerId: atal.session.playerId, categoryId: animal, valid: false })).ok);
     await settle();
-    const corrected = currentRound(anku).playerScores!.find((x) => x.playerId === atal.session.playerId)!;
+    const corrected = currentRound(aman).playerScores!.find((x) => x.playerId === atal.session.playerId)!;
     assert.equal(corrected.categoryScores[animal].verdict, "invalid");
     assert.equal(corrected.totalScore, 10);
 

@@ -112,7 +112,7 @@ export function PaperSheet({
                       className="z-50 min-w-52 rounded-xl border border-sidebar-border bg-sidebar p-1.5 font-sans text-[13px] shadow-xl animate-in fade-in-0 zoom-in-95"
                     >
                       <DropdownMenu.Label className="px-2.5 pt-1 pb-1.5 text-[11px] font-medium tracking-wider text-sidebar-label uppercase">
-                        Host correction
+                        Score correction
                       </DropdownMenu.Label>
                       {(
                         [
