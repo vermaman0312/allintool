@@ -28,6 +28,9 @@ export const EV = {
   rtcConfig: "rtc-config",
   rtcSignal: "rtc-signal",
   reaction: "reaction",
+  voiceState: "voice-state",
+  setVoiceMute: "set-voice-mute",
+  voiceModerated: "voice-moderated",
 } as const;
 
 export type Ack<T = object> =
@@ -88,6 +91,20 @@ export interface ReactionMessage {
   emoji: string;
 }
 
+export interface VoiceParticipantState {
+  joined: boolean;
+  muted: boolean;
+}
+
+export interface SetVoiceMutePayload {
+  playerId: string;
+  muted: boolean;
+}
+
+export interface VoiceRosterPayload {
+  participants: Record<string, VoiceParticipantState>;
+}
+
 export interface RtcSignal {
   /** Target (client -> server) or sender (server -> client) player id. */
   peerId: string;
@@ -108,6 +125,8 @@ export interface ClientToServerEvents {
   "next-round": (p: RoundStartPayload, ack: AckFn) => void;
   "play-again": (ack: AckFn) => void;
   "rtc-signal": (s: RtcSignal) => void;
+  "voice-state": (v: VoiceParticipantState) => void;
+  "set-voice-mute": (p: SetVoiceMutePayload, ack: AckFn) => void;
   reaction: (r: { id: string; emoji: string }) => void;
 }
 
@@ -124,5 +143,7 @@ export interface ServerToClientEvents {
   "game-completed": (e: { winners: string[] }) => void;
   "rtc-config": (e: { iceServers: { urls: string | string[]; username?: string; credential?: string }[] }) => void;
   "rtc-signal": (s: RtcSignal) => void;
+  "voice-state": (v: VoiceRosterPayload) => void;
+  "voice-moderated": (e: { muted: boolean }) => void;
   reaction: (r: ReactionMessage) => void;
 }

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { EV, type ReactionMessage, type RtcSignal } from "../shared/events";
+import { EV, type ReactionMessage, type RtcSignal, type VoiceParticipantState } from "../shared/events";
 import type { RoomSnapshot } from "../shared/types";
 import {
   getActiveName,
@@ -38,6 +38,8 @@ interface GameState {
   fatal: string | null;
   iceServers: RTCIceServer[];
   openPeers: string[];
+  voiceParticipants: Record<string, VoiceParticipantState>;
+  speakingIds: string[];
   notices: Notice[];
   reactions: FloatingReaction[];
   cue: RoundCue | null;
@@ -47,6 +49,7 @@ interface GameState {
   addReaction: (msg: ReactionMessage) => void;
   clearCue: () => void;
   setOpenPeers: (ids: string[]) => void;
+  setSpeakingIds: (ids: string[]) => void;
   setFatal: (message: string | null) => void;
   reset: () => void;
 }
@@ -61,6 +64,8 @@ export const useGameStore = create<GameState>()((set, get) => ({
   fatal: null,
   iceServers: [],
   openPeers: [],
+  voiceParticipants: {},
+  speakingIds: [],
   notices: [],
   reactions: [],
   cue: null,
@@ -88,9 +93,19 @@ export const useGameStore = create<GameState>()((set, get) => ({
 
   clearCue: () => set({ cue: null }),
   setOpenPeers: (openPeers) => set({ openPeers }),
+  setSpeakingIds: (speakingIds) => set({ speakingIds }),
   setFatal: (fatal) => set({ fatal }),
   reset: () =>
-    set({ snapshot: null, fatal: null, openPeers: [], notices: [], reactions: [], cue: null }),
+    set({
+      snapshot: null,
+      fatal: null,
+      openPeers: [],
+      voiceParticipants: {},
+      speakingIds: [],
+      notices: [],
+      reactions: [],
+      cue: null,
+    }),
 }));
 
 /* ------------------------------------------------------------------ */
@@ -187,5 +202,6 @@ onSocketCreated((socket) => {
 
   socket.on(EV.rtcConfig, ({ iceServers }) => store.setState({ iceServers }));
   socket.on(EV.rtcSignal, (signal) => signalHandler?.(signal));
+  socket.on(EV.voiceState, ({ participants }) => store.setState({ voiceParticipants: participants }));
   socket.on(EV.reaction, (msg) => store.getState().addReaction(msg));
 });

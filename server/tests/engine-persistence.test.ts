@@ -1,9 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { newId } from "../../src/games/name-sudoku/engine/ids";
 import { RoomManager } from "../../src/games/name-sudoku/engine/room.manager";
 import { deserializeRoom, serializeRoom } from "../../src/games/name-sudoku/engine/room.types";
 
 describe("browser-safe engine persistence", () => {
+  test("newId generates valid v4 UUIDs even when crypto.randomUUID is unavailable", () => {
+    const desc = Object.getOwnPropertyDescriptor(globalThis.crypto, "randomUUID");
+    try {
+      Object.defineProperty(globalThis.crypto, "randomUUID", {
+        value: undefined,
+        configurable: true,
+      });
+      const id = newId();
+      assert.match(id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    } finally {
+      if (desc) Object.defineProperty(globalThis.crypto, "randomUUID", desc);
+    }
+  });
+
   test("serializeRoom and deserializeRoom round-trip players, answers, and scores", () => {
     const rooms = new RoomManager();
     const { room, player: host } = rooms.create(

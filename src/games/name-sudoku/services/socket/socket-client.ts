@@ -6,10 +6,13 @@ import {
   type JoinRoomPayload,
   type OverrideAnswerPayload,
   type RoundStartPayload,
+  type RtcSignal,
   type ServerToClientEvents,
   type Session,
+  type SetVoiceMutePayload,
   type SubmitAnswerPayload,
   type UpdateConfigPayload,
+  type VoiceParticipantState,
 } from "../../shared/events";
 import { getHostRoom } from "../storage/storage";
 import {
@@ -104,6 +107,18 @@ const localSocket: GameSocket = {
         if (hostServer) hostServer.sendLocalReaction(r.id, r.emoji);
         else guestClient?.sendReaction(r.id, r.emoji);
       }
+      return;
+    }
+
+    if (event === EV.rtcSignal) {
+      if (hostServer) hostServer.sendLocalSignal(payload);
+      else guestClient?.sendSignal(payload as RtcSignal);
+      return;
+    }
+
+    if (event === EV.voiceState) {
+      if (hostServer) hostServer.sendLocalVoiceState(payload);
+      else guestClient?.sendVoiceState(payload as VoiceParticipantState);
       return;
     }
 
@@ -232,6 +247,7 @@ export const api = {
   stopRound: (p: SubmitAnswerPayload) => request(EV.stopRound, p),
   overrideAnswer: (p: OverrideAnswerPayload) => request(EV.overrideAnswer, p),
   playAgain: () => request(EV.playAgain),
+  setVoiceMute: (p: SetVoiceMutePayload) => request(EV.setVoiceMute, p),
 };
 
 /* The room this tab is currently seated in (re-joined after reconnects). */

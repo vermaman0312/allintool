@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RefreshCw, ServerCrash } from "lucide-react";
 import { retryConnection, useGameRoom } from "../../hooks/use-game-room";
+import { leaveVoiceChat, useVoiceChat } from "../../hooks/use-voice-chat";
 import { api, disconnectSocket } from "../../services/socket/socket-client";
 import { forgetHostRoom, forgetSession, getSession } from "../../services/storage/storage";
 import { useGameStore } from "../../store/game-store";
@@ -15,6 +16,7 @@ import { LobbyScreen } from "../lobby/lobby-screen";
 import { FinalResults } from "../scoreboard/final-results";
 import { RoundResults } from "../scoreboard/round-results";
 import { ConnectionBanner, Notices, ReactionLayer, RoundCueOverlay } from "./overlays";
+import { VoiceChatBar } from "./voice-bar";
 
 function Problem({ title, children, action }: { title: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
@@ -58,10 +60,12 @@ export function RoomScreen() {
   const snapshot = useGameStore((s) => s.snapshot);
   const connection = useGameStore((s) => s.connection);
   const fatal = useGameStore((s) => s.fatal);
+  useVoiceChat(Boolean(snapshot && snapshot.room.roomCode === code && !fatal));
   // Which finished game's final screen is showing (keyed by its first round).
   const [finalFor, setFinalFor] = useState<string | null>(null);
 
   async function leave(to = "/games/name-sudoku") {
+    leaveVoiceChat();
     await api.leaveRoom();
     forgetSession(code);
     forgetHostRoom(code);
@@ -151,6 +155,7 @@ export function RoomScreen() {
     <div className="flex flex-col gap-4">
       <ScrollToTopOn phase={`${room.status}:${round?.roundId}:${round?.status}:${showFinal}`} />
       <ConnectionBanner />
+      <VoiceChatBar />
       {screen}
       <RoundCueOverlay />
       <ReactionLayer />

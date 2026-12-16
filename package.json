@@ -5,6 +5,7 @@
   "scripts": {
     "predev": "node scripts/copy-pdfjs-assets.mjs",
     "dev": "next dev",
+    "dev:https": "next dev --experimental-https",
     "dev:all": "concurrently -n web,game -c blue,green \"next dev\" \"tsx watch server/src/index.ts\"",
     "dev:web": "next dev",
     "dev:game": "tsx watch server/src/index.ts",

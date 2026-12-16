@@ -3,7 +3,13 @@ import { RoomManager, rankPlayers } from "../../engine/room.manager";
 import type { ServerPlayer, ServerRoom } from "../../engine/room.types";
 import { GameError, optionalString } from "../../engine/validate";
 import { REACTIONS } from "../../shared/constants";
-import { EV, type Ack, type Session } from "../../shared/events";
+import {
+  EV,
+  type Ack,
+  type RtcSignal,
+  type Session,
+  type VoiceParticipantState,
+} from "../../shared/events";
 import type { RoomSnapshot } from "../../shared/types";
 import { forgetHostRoom, saveHostRoom } from "../storage/storage";
 
@@ -11,15 +17,23 @@ export const HOST_SOCKET_ID = "host-local";
 const PEER_PREFIX = "allintools-ns-";
 const DEFAULT_ICE_SERVERS: RTCIceServer[] = [
   { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  {
+    urls: ["turn:eu-0.turn.peerjs.com:3478", "turn:us-0.turn.peerjs.com:3478"],
+    username: "peerjs",
+    credential: "peerjsp",
+  },
 ];
 
 export const ROOM_CLOSED_EVENT = "room-closed";
+const MAX_SIGNAL_BYTES = 20_000;
 
 type RpcMessage = { kind: "rpc"; reqId: string; event: string; payload?: unknown };
 type ReactionWire = { kind: "reaction"; id: string; emoji: string };
+type SignalWire = { kind: "rtc-signal"; signal: RtcSignal };
+type VoiceWire = { kind: "voice-state"; state: VoiceParticipantState };
 type AckMessage = { kind: "ack"; reqId: string; res: Ack };
 type EventMessage = { kind: "event"; event: string; payload: unknown };
-type WireMessage = RpcMessage | ReactionWire | AckMessage | EventMessage;
+type WireMessage = RpcMessage | ReactionWire | SignalWire | VoiceWire | AckMessage | EventMessage;
 
 export interface TransportSink {
   onConnect: () => void;
@@ -30,7 +44,7 @@ export interface TransportSink {
   onRoomClosed: (reason: string) => void;
 }
 
-function getIceServers(): RTCIceServer[] {
+export function getIceServers(): RTCIceServer[] {
   const raw = process.env.NEXT_PUBLIC_ICE_SERVERS;
   if (raw) {
     try {
@@ -60,6 +74,19 @@ function isObjectRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+function parseRtcSignal(raw: unknown): RtcSignal | null {
+  if (!isObjectRecord(raw) || typeof raw.peerId !== "string" || !isObjectRecord(raw.data)) return null;
+  const data = raw.data;
+  if (data.type !== "description" && data.type !== "candidate") return null;
+  if (data.type === "description" && !isObjectRecord(data.description)) return null;
+  try {
+    if (JSON.stringify(data).length > MAX_SIGNAL_BYTES) return null;
+  } catch {
+    return null;
+  }
+  return raw as unknown as RtcSignal;
+}
+
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /* ------------------------------------------------------------------ */
@@ -71,6 +98,7 @@ export class HostPeerServer {
   private room: ServerRoom | null = null;
   private peer: Peer | null = null;
   private connections = new Map<string, DataConnection>();
+  private voiceRoster = new Map<string, VoiceParticipantState>();
   private destroyed = false;
   private unloadHandler: (() => void) | null = null;
 
@@ -108,6 +136,7 @@ export class HostPeerServer {
 
     saveHostRoom(room);
     this.sink.onConnect();
+    this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
     this.broadcastRoom();
     return {
       ok: true,
@@ -131,10 +160,13 @@ export class HostPeerServer {
     saved.emptySince = null;
     this.rooms.restore(saved);
     this.room = saved;
+    this.voiceRoster.clear();
     saveHostRoom(saved);
 
     this.sink.onConnect();
+    this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
     this.broadcastRoom();
+    this.broadcastVoiceRoster();
     void this.reopenHostPeerInBackground(saved.roomCode);
   }
 
@@ -146,6 +178,14 @@ export class HostPeerServer {
     const room = this.room;
     if (!room || !REACTIONS.includes(emoji)) return;
     this.broadcastGuests(EV.reaction, { id, from: room.hostPlayerId, emoji });
+  }
+
+  sendLocalSignal(raw: unknown) {
+    this.relaySignal(HOST_SOCKET_ID, raw);
+  }
+
+  sendLocalVoiceState(raw: unknown) {
+    this.updateVoiceState(HOST_SOCKET_ID, raw);
   }
 
   destroy() {
@@ -316,6 +356,14 @@ export class HostPeerServer {
         const payload = { id, from: player.playerId, emoji: msg.emoji };
         this.sink.onEvent(EV.reaction, payload);
         this.broadcastGuests(EV.reaction, payload, conn.peer);
+        return;
+      }
+      if (msg.kind === "rtc-signal") {
+        this.relaySignal(conn.peer, msg.signal);
+        return;
+      }
+      if (msg.kind === "voice-state") {
+        this.updateVoiceState(conn.peer, msg.state);
       }
     });
 
@@ -329,6 +377,9 @@ export class HostPeerServer {
       const player = this.findPlayerBySocket(room, conn.peer);
       if (!player || player.playerId === room.hostPlayerId) return;
       this.rooms.disconnect(room, player);
+      if (this.voiceRoster.delete(player.playerId)) {
+        this.broadcastVoiceRoster();
+      }
       this.emitToAll(EV.playerLeft, {
         playerId: player.playerId,
         playerName: player.playerName,
@@ -365,6 +416,7 @@ export class HostPeerServer {
           playerName: player.playerName,
         });
         this.broadcastRoom();
+        this.broadcastVoiceRoster();
         this.updateOpenPeers();
         saveHostRoom(room);
         return {
@@ -383,6 +435,7 @@ export class HostPeerServer {
           return { ok: true };
         }
         const { roomClosed } = this.rooms.leave(room, player);
+        this.voiceRoster.delete(player.playerId);
         const conn = this.connections.get(senderSocketId);
         this.connections.delete(senderSocketId);
         try {
@@ -400,6 +453,7 @@ export class HostPeerServer {
             playerName: player.playerName,
             permanent: true,
           });
+          this.broadcastVoiceRoster();
           this.broadcastRoom();
           saveHostRoom(room);
         }
@@ -463,6 +517,38 @@ export class HostPeerServer {
         this.rooms.playAgain(room, player);
         this.broadcastRoom();
         saveHostRoom(room);
+        return { ok: true };
+      }
+
+      if (event === EV.setVoiceMute) {
+        if (player.playerId !== room.hostPlayerId) {
+          throw new GameError("Only the host can mute players.");
+        }
+        if (
+          !isObjectRecord(payload) ||
+          typeof payload.playerId !== "string" ||
+          typeof payload.muted !== "boolean"
+        ) {
+          throw new GameError("Invalid mute request.");
+        }
+        const target = room.players.get(payload.playerId);
+        if (!target) throw new GameError("Unknown player.");
+        const entry = this.voiceRoster.get(target.playerId);
+        if (!entry?.joined) throw new GameError("That player isn't in voice chat.");
+        entry.muted = payload.muted;
+        if (target.socketId === HOST_SOCKET_ID) {
+          this.sink.onEvent(EV.voiceModerated, { muted: payload.muted });
+        } else if (target.socketId) {
+          const conn = this.connections.get(target.socketId);
+          if (conn?.open) {
+            this.safeSend(conn, {
+              kind: "event",
+              event: EV.voiceModerated,
+              payload: { muted: payload.muted },
+            });
+          }
+        }
+        this.broadcastVoiceRoster();
         return { ok: true };
       }
 
@@ -558,6 +644,41 @@ export class HostPeerServer {
     this.sink.onOpenPeers(ids);
   }
 
+  private relaySignal(senderSocketId: string, raw: unknown) {
+    const room = this.room;
+    if (!room) return;
+    const signal = parseRtcSignal(raw);
+    if (!signal) return;
+    const sender = this.findPlayerBySocket(room, senderSocketId);
+    const target = room.players.get(signal.peerId);
+    if (!sender || !target?.socketId || target.playerId === sender.playerId) return;
+    const forwarded: RtcSignal = { peerId: sender.playerId, data: signal.data };
+    if (target.socketId === HOST_SOCKET_ID) {
+      this.sink.onEvent(EV.rtcSignal, forwarded);
+    } else {
+      const conn = this.connections.get(target.socketId);
+      if (conn?.open) this.safeSend(conn, { kind: "event", event: EV.rtcSignal, payload: forwarded });
+    }
+  }
+
+  private updateVoiceState(senderSocketId: string, raw: unknown) {
+    const room = this.room;
+    if (!room || !isObjectRecord(raw)) return;
+    const player = this.findPlayerBySocket(room, senderSocketId);
+    if (!player) return;
+    const joined = raw.joined === true;
+    const muted = raw.muted === true;
+    if (joined) this.voiceRoster.set(player.playerId, { joined: true, muted });
+    else this.voiceRoster.delete(player.playerId);
+    this.broadcastVoiceRoster();
+  }
+
+  private broadcastVoiceRoster() {
+    this.emitToAll(EV.voiceState, {
+      participants: Object.fromEntries(this.voiceRoster),
+    });
+  }
+
   private safeSend(conn: DataConnection, msg: WireMessage) {
     try {
       conn.send(msg);
@@ -619,6 +740,7 @@ export class GuestPeerClient {
     }
 
     this.sink.onConnect();
+    this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
     this.syncOpenPeers();
     return res;
   }
@@ -639,6 +761,7 @@ export class GuestPeerClient {
         await this.connectOnce(code);
         this.reconnectAttempt = 0;
         this.sink.onConnect();
+        this.sink.onEvent(EV.rtcConfig, { iceServers: getIceServers() });
         this.syncOpenPeers();
         return;
       } catch (err) {
@@ -684,6 +807,24 @@ export class GuestPeerClient {
     if (!this.conn?.open) return;
     try {
       this.conn.send({ kind: "reaction", id, emoji } satisfies ReactionWire);
+    } catch {
+      // ignore
+    }
+  }
+
+  sendSignal(signal: RtcSignal) {
+    if (!this.conn?.open) return;
+    try {
+      this.conn.send({ kind: "rtc-signal", signal } satisfies SignalWire);
+    } catch {
+      // ignore
+    }
+  }
+
+  sendVoiceState(state: VoiceParticipantState) {
+    if (!this.conn?.open) return;
+    try {
+      this.conn.send({ kind: "voice-state", state } satisfies VoiceWire);
     } catch {
       // ignore
     }
@@ -765,7 +906,7 @@ export class GuestPeerClient {
 
       const timer = setTimeout(() => {
         fail("Couldn't reach the host's room. Make sure the host still has the game open and try again.");
-      }, 10_000);
+      }, 15_000);
 
       peer.on("error", (err) => {
         const type = peerErrorType(err);
