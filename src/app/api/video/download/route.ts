@@ -17,11 +17,23 @@ export async function GET(req: Request) {
     const source = searchParams.get("source");
     const ext = (searchParams.get("ext") || "mp4").replace(/[^a-z0-9]/gi, "").slice(0, 6) || "mp4";
     const title = searchParams.get("title") || "video";
+    const directUrl = searchParams.get("url");
 
     let targetUrl: string;
     let mimeType = `video/${ext === "m4a" ? "mp4" : ext}`;
 
-    if (source === "youtube") {
+    if (directUrl) {
+      let parsed: URL;
+      try {
+        parsed = new URL(directUrl);
+      } catch {
+        return new Response("Invalid download URL.", { status: 400 });
+      }
+      if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || isBlockedHost(parsed.hostname)) {
+        return new Response("Blocked download host.", { status: 403 });
+      }
+      targetUrl = parsed.toString();
+    } else if (source === "youtube") {
       const videoId = searchParams.get("videoId") || "";
       const itag = Number(searchParams.get("itag"));
       const client = searchParams.get("client") === "TV_SIMPLY" ? "TV_SIMPLY" : "IOS";
@@ -31,20 +43,8 @@ export async function GET(req: Request) {
       const resolved = await resolveYouTubeStreamUrl(videoId, itag, client);
       targetUrl = resolved.url;
       mimeType = resolved.mimeType || mimeType;
-    } else if (source === "other") {
-      const rawUrl = searchParams.get("url") || "";
-      let parsed: URL;
-      try {
-        parsed = new URL(rawUrl);
-      } catch {
-        return new Response("Invalid download URL.", { status: 400 });
-      }
-      if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || isBlockedHost(parsed.hostname)) {
-        return new Response("Blocked download host.", { status: 403 });
-      }
-      targetUrl = parsed.toString();
     } else {
-      return new Response("Unsupported source.", { status: 400 });
+      return new Response("Missing stream URL.", { status: 400 });
     }
 
     const upstream = await fetch(targetUrl, {

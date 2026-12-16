@@ -124,12 +124,12 @@ export function VideoDownloaderTool() {
         title: `${result.title}-${q.qualityLabel}`,
       });
 
-      if (result.source === "youtube" && result.videoId && q.itag) {
+      if (q.url) {
+        params.set("url", q.url);
+      } else if (result.source === "youtube" && result.videoId && q.itag) {
         params.set("videoId", result.videoId);
         params.set("itag", String(q.itag));
         if (q.client) params.set("client", q.client);
-      } else if (q.url) {
-        params.set("url", q.url);
       } else {
         throw new Error("Download link unavailable for this option.");
       }
