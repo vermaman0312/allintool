@@ -6,6 +6,7 @@ interface PeerAudioEntry {
   makingOffer: boolean;
   ignoreOffer: boolean;
   isSettingRemoteAnswerPending: boolean;
+  canNegotiate: boolean;
   audioEl: HTMLAudioElement | null;
   remoteStream: MediaStream | null;
   analyser: AnalyserNode | null;
@@ -63,11 +64,10 @@ export class VoiceMesh {
       if (track) {
         if (sender) {
           await sender.replaceTrack(track).catch(() => {});
-          // Ensure transceiver direction allows sending if it started recvonly.
           const transceiver = entry.pc.getTransceivers().find((t) => t.sender === sender);
-          if (transceiver && transceiver.direction === "recvonly") {
+          if (transceiver && transceiver.direction !== "sendrecv") {
             transceiver.direction = "sendrecv";
-            await this.negotiate(peerId, entry);
+            if (entry.canNegotiate) await this.negotiate(peerId, entry);
           }
         } else {
           entry.pc.addTrack(track, stream!);
@@ -127,6 +127,7 @@ export class VoiceMesh {
         entry.isSettingRemoteAnswerPending = description.type === "answer";
         await pc.setRemoteDescription(description);
         entry.isSettingRemoteAnswerPending = false;
+        entry.canNegotiate = true;
         for (const c of entry.pendingIce.splice(0)) await pc.addIceCandidate(c);
 
         if (description.type === "offer") {
@@ -197,6 +198,7 @@ export class VoiceMesh {
       makingOffer: false,
       ignoreOffer: false,
       isSettingRemoteAnswerPending: false,
+      canNegotiate: this.selfId < peerId,
       audioEl: null,
       remoteStream: null,
       analyser: null,
@@ -209,7 +211,8 @@ export class VoiceMesh {
     if (localTrack && this.localStream) {
       pc.addTrack(localTrack, this.localStream);
     } else {
-      pc.addTransceiver("audio", { direction: "recvonly" });
+      // Keep sendrecv so upgrading from listen-only via replaceTrack works without renegotiation.
+      pc.addTransceiver("audio", { direction: "sendrecv" });
     }
 
     pc.onicecandidate = (e) => {
@@ -229,12 +232,9 @@ export class VoiceMesh {
     };
 
     pc.onnegotiationneeded = () => {
+      if (!entry.canNegotiate) return;
       void this.negotiate(peerId, entry);
     };
-
-    if (this.selfId < peerId) {
-      void this.negotiate(peerId, entry);
-    }
 
     return entry;
   }

@@ -29,6 +29,7 @@ export function VoiceChatBar({ embedded = false }: { embedded?: boolean }) {
   const muted = useVoiceStore((s) => s.muted);
   const deafened = useVoiceStore((s) => s.deafened);
   const listenOnly = useVoiceStore((s) => s.listenOnly);
+  const listenOnlyReason = useVoiceStore((s) => s.listenOnlyReason);
   const error = useVoiceStore((s) => s.error);
 
   if (!snapshot) return null;
@@ -82,7 +83,7 @@ export function VoiceChatBar({ embedded = false }: { embedded?: boolean }) {
                 ? deafened
                   ? "Audio deafened — mic and speakers muted"
                   : listenOnly
-                    ? "Listening only (mic requires HTTPS or localhost)"
+                    ? (listenOnlyReason ?? "Listening only (microphone unavailable)")
                     : muted
                       ? "Microphone muted — tap Unmute to speak"
                       : "Live WebRTC voice active"

@@ -14,6 +14,7 @@ interface VoiceLocalState {
   muted: boolean;
   deafened: boolean;
   listenOnly: boolean;
+  listenOnlyReason: string | null;
   error: string | null;
 }
 
@@ -23,6 +24,7 @@ export const useVoiceStore = create<VoiceLocalState>()(() => ({
   muted: false,
   deafened: false,
   listenOnly: false,
+  listenOnlyReason: null,
   error: null,
 }));
 
@@ -49,6 +51,10 @@ function publishVoiceState(joined: boolean, muted: boolean) {
   }
 }
 
+function hasLiveMicTrack(): boolean {
+  return Boolean(localStream?.getAudioTracks().some((t) => t.readyState === "live"));
+}
+
 async function requestMicrophone(): Promise<{ stream: MediaStream | null; reason: string | null }> {
   if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
     const insecure = typeof window !== "undefined" && !window.isSecureContext;
@@ -72,12 +78,31 @@ async function requestMicrophone(): Promise<{ stream: MediaStream | null; reason
   } catch (err) {
     const name = err instanceof Error ? err.name : "";
     if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-      return { stream: null, reason: "Microphone permission denied — joined in listen-only mode." };
+      return {
+        stream: null,
+        reason: "Microphone permission blocked — allow mic access in browser settings, then tap Unmute.",
+      };
     }
     if (name === "NotFoundError" || name === "DevicesNotFoundError") {
       return { stream: null, reason: "No microphone found — joined in listen-only mode." };
     }
-    return { stream: null, reason: "Could not access microphone — joined in listen-only mode." };
+    // Retry with plain `{ audio: true }` in case audio-processing constraints failed.
+    try {
+      const fallback = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      return { stream: fallback, reason: null };
+    } catch (err2) {
+      const name2 = err2 instanceof Error ? err2.name : "";
+      if (name2 === "NotAllowedError" || name2 === "PermissionDeniedError") {
+        return {
+          stream: null,
+          reason: "Microphone permission blocked — allow mic access in browser settings, then tap Unmute.",
+        };
+      }
+      if (name2 === "NotFoundError" || name2 === "DevicesNotFoundError") {
+        return { stream: null, reason: "No microphone found — joined in listen-only mode." };
+      }
+      return { stream: null, reason: "Could not access microphone — joined in listen-only mode." };
+    }
   }
 }
 
@@ -148,6 +173,7 @@ export async function joinVoiceChat() {
     muted,
     deafened: false,
     listenOnly,
+    listenOnlyReason: reason,
     error: null,
   });
 
@@ -163,9 +189,13 @@ export async function toggleVoiceMute() {
   const state = useVoiceStore.getState();
   if (!state.joined || !mesh) return;
 
-  if (state.listenOnly && state.muted) {
+  const nextMuted = state.deafened ? false : !state.muted;
+  const needsMic = !nextMuted && (state.listenOnly || !hasLiveMicTrack());
+
+  if (needsMic) {
     const { stream, reason } = await requestMicrophone();
     if (!stream) {
+      useVoiceStore.setState({ listenOnly: true, listenOnlyReason: reason, muted: true });
       if (reason) useGameStore.getState().notify(reason, "warn");
       return;
     }
@@ -173,13 +203,17 @@ export async function toggleVoiceMute() {
     localStream = stream;
     await mesh.setLocalStream(stream);
     mesh.setMuted(false);
-    useVoiceStore.setState({ listenOnly: false, muted: false, deafened: false });
     mesh.setDeafened(false);
+    useVoiceStore.setState({
+      listenOnly: false,
+      listenOnlyReason: null,
+      muted: false,
+      deafened: false,
+    });
     publishVoiceState(true, false);
     return;
   }
 
-  const nextMuted = state.deafened ? false : !state.muted;
   const nextDeafened = nextMuted ? state.deafened : false;
   mesh.setMuted(nextMuted);
   if (state.deafened && !nextDeafened) mesh.setDeafened(false);
@@ -218,6 +252,7 @@ export function leaveVoiceChat(opts?: { silent?: boolean }) {
     muted: false,
     deafened: false,
     listenOnly: false,
+    listenOnlyReason: null,
     error: null,
   });
   if (wasJoined && !opts?.silent) {
@@ -288,20 +323,21 @@ export function useVoiceChat(active: boolean) {
         return;
       }
 
-      if (state.listenOnly) {
-        void requestMicrophone().then(async ({ stream }) => {
+      if (state.listenOnly || !hasLiveMicTrack()) {
+        void requestMicrophone().then(async ({ stream, reason }) => {
           if (!stream || !mesh || !useVoiceStore.getState().joined) {
+            useVoiceStore.setState({ listenOnly: true, listenOnlyReason: reason, muted: true });
             publishVoiceState(true, true);
             useGameStore
               .getState()
-              .notify("The host unmuted you — click Unmute to enable your microphone.", "info");
+              .notify(reason ?? "The host unmuted you — tap Unmute to enable your microphone.", "info");
             return;
           }
           stopLocalStream();
           localStream = stream;
           await mesh.setLocalStream(stream);
           mesh.setMuted(false);
-          useVoiceStore.setState({ listenOnly: false, muted: false });
+          useVoiceStore.setState({ listenOnly: false, listenOnlyReason: null, muted: false });
           useGameStore.getState().notify("The host unmuted your microphone.", "info");
         });
         return;
