@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Check, Download, Film, Headphones, LoaderCircle, Search, Video, X } from "lucide-react";
+import { Check, Download, ExternalLink, Film, Headphones, LoaderCircle, Search, Video, X } from "lucide-react";
 import { inspectYouTubeInBrowser } from "@/lib/video-client";
 import {
   deduplicateQualities,
@@ -15,10 +15,11 @@ import { formatBytes, safeFileName } from "@/tools/shared/files";
 import { Button, Notice, Panel, ProgressBar, ToolHeader } from "@/tools/shared/ui";
 
 type RowProgress = {
-  status: "downloading" | "done" | "error";
+  status: "downloading" | "done" | "direct" | "error";
   loadedBytes: number;
   totalBytes: number;
   speedBps: number;
+  directUrl?: string;
   error?: string;
 };
 
@@ -199,6 +200,31 @@ export function VideoDownloaderTool() {
       }
 
       if (!res.ok || !res.body) {
+        if (q.url) {
+          // Server proxy was blocked by upstream cloud-IP rules (e.g. HTTP 403 on Vercel);
+          // hand off the signed stream directly to the user's own browser IP.
+          const a = document.createElement("a");
+          a.href = q.url;
+          a.target = "_blank";
+          a.rel = "noopener noreferrer";
+          a.download = `${safeFileName(`${result.title}-${q.qualityLabel}`, "video")}.${q.container}`;
+          a.style.display = "none";
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+
+          setDownloads((prev) => ({
+            ...prev,
+            [q.id]: {
+              status: "direct",
+              loadedBytes: 0,
+              totalBytes: q.contentLength ?? 0,
+              speedBps: 0,
+              directUrl: q.url,
+            },
+          }));
+          return;
+        }
         const msg = await res.text().catch(() => "");
         throw new Error(msg || `Download failed (HTTP ${res.status}).`);
       }
@@ -377,7 +403,7 @@ export function VideoDownloaderTool() {
               {result.qualities.map((q) => {
                 const prog = downloads[q.id];
                 const isDownloading = prog?.status === "downloading";
-                const isDone = prog?.status === "done";
+                const isDone = prog?.status === "done" || prog?.status === "direct";
                 const fraction =
                   prog && prog.totalBytes > 0
                     ? Math.min(1, prog.loadedBytes / prog.totalBytes)
@@ -454,6 +480,26 @@ export function VideoDownloaderTool() {
                     {prog && prog.status === "done" && (
                       <Notice tone="success">
                         Downloaded {q.qualityLabel} ({formatBytes(prog.loadedBytes)}).
+                      </Notice>
+                    )}
+
+                    {prog && prog.status === "direct" && prog.directUrl && (
+                      <Notice tone="success">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span>
+                            Direct download opened from your browser for {q.qualityLabel} ({q.container.toUpperCase()}). If blocked or opening as preview, save from the video tab or click:
+                          </span>
+                          <a
+                            href={prog.directUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            download={`${safeFileName(`${result.title}-${q.qualityLabel}`, "video")}.${q.container}`}
+                            className="inline-flex items-center gap-1 font-semibold underline"
+                          >
+                            <ExternalLink className="size-3.5" aria-hidden />
+                            Save File
+                          </a>
+                        </div>
                       </Notice>
                     )}
 
