@@ -279,6 +279,12 @@ export const sections: NavSection[] = [
             icon: Minimize2,
             description: "Shrink image file sizes while keeping crisp quality.",
           },
+          {
+            href: "/image-manager/video-to-gif",
+            label: "Video to GIF",
+            icon: FileVideo,
+            description: "Convert video clips into smooth animated GIFs.",
+          },
         ],
       },
     ],
