@@ -1,4 +1,6 @@
 import { Check, CircleAlert, LoaderCircle, ShieldCheck, type LucideIcon } from "lucide-react";
+import type { Tone } from "@/lib/nav-data";
+import { toneStyle } from "@/lib/tones";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------------ */
@@ -52,26 +54,32 @@ export function ToolHeader({
   icon: Icon,
   title,
   description,
+  tone = "pdf",
+  privacyNote = "Private: your files are processed on this device and never uploaded.",
   children,
 }: {
   icon: LucideIcon;
   title: string;
   description: string;
+  tone?: Tone;
+  privacyNote?: string | null;
   children?: React.ReactNode;
 }) {
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <header style={toneStyle(tone)} className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
       <div className="flex min-w-0 items-start gap-4">
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-(--tone-pdf)/12 text-(--tone-pdf) ring-1 ring-(--tone-pdf)/20 sm:size-14">
+        <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-(--tone)/12 text-(--tone) ring-1 ring-(--tone)/20 sm:size-14">
           <Icon className="size-6 sm:size-7" strokeWidth={1.75} aria-hidden />
         </span>
         <div className="min-w-0">
           <h2 className="text-xl font-semibold tracking-tight text-sidebar-fg-strong sm:text-2xl">{title}</h2>
           <p className="mt-1 max-w-2xl text-sm text-sidebar-fg sm:text-base">{description}</p>
-          <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-success">
-            <ShieldCheck className="size-3.5" aria-hidden />
-            Private: your files are processed on this device and never uploaded.
-          </p>
+          {privacyNote && (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-medium text-success">
+              <ShieldCheck className="size-3.5" aria-hidden />
+              {privacyNote}
+            </p>
+          )}
         </div>
       </div>
       {children}

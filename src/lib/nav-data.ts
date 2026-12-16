@@ -1,15 +1,30 @@
 import {
+  Activity,
+  ArrowLeftRight,
   AudioLines,
   Bot,
+  Box,
+  Braces,
+  Cake,
+  Calculator,
   Clapperboard,
+  Clock,
+  Combine,
+  Crop,
   Dices,
   Download,
+  FileCode2,
   FileImage,
   FilePen,
+  FileSpreadsheet,
   FileText,
+  FileType,
   FileVideo,
   Film,
+  Flame,
   Gamepad2,
+  Gauge,
+  Globe,
   Grid3x3,
   Headphones,
   House,
@@ -17,13 +32,25 @@ import {
   ImageDown,
   ImagePlus,
   Images,
+  KeyRound,
+  Lock,
+  Maximize2,
+  Minimize2,
   Music,
   PenLine,
+  QrCode,
   RefreshCw,
+  Ruler,
+  Scale,
   Scaling,
+  Scissors,
+  Sparkles,
+  Split,
   SquareUser,
+  Table,
   Type,
   Video,
+  Wifi,
   Worm,
   type LucideIcon,
 } from "lucide-react";
@@ -37,7 +64,17 @@ import {
 // is no longer new.
 
 /** Colour family of a group. Maps to the `--tone-*` tokens in globals.css. */
-export type Tone = "brand" | "video" | "audio" | "pdf" | "image" | "ai" | "games";
+export type Tone =
+  | "brand"
+  | "video"
+  | "audio"
+  | "pdf"
+  | "image"
+  | "ai"
+  | "games"
+  | "calculator"
+  | "convertor"
+  | "generator";
 
 export type SubItem = {
   href: string;
@@ -98,7 +135,7 @@ export const sections: NavSection[] = [
         label: "Audio Manager",
         icon: Music,
         tone: "audio",
-        description: "Download, convert and remix audio.",
+        description: "Download, convert, trim and merge audio.",
         children: [
           {
             href: "/audio-manager/audio-downloader",
@@ -129,6 +166,18 @@ export const sections: NavSection[] = [
             icon: FileVideo,
             description: "Pull the soundtrack out of any video.",
           },
+          {
+            href: "/audio-manager/trim-audio",
+            label: "Trim Audio",
+            icon: Scissors,
+            description: "Cut and export any section of an audio track.",
+          },
+          {
+            href: "/audio-manager/merge-audio",
+            label: "Merge Audio",
+            icon: Combine,
+            description: "Join multiple audio files into one track.",
+          },
         ],
       },
       {
@@ -136,7 +185,7 @@ export const sections: NavSection[] = [
         label: "PDF Manager",
         icon: FileText,
         tone: "pdf",
-        description: "Create, convert and edit PDFs.",
+        description: "Create, convert, split, protect and edit PDFs.",
         children: [
           {
             href: "/pdf-manager/images-to-pdf",
@@ -156,6 +205,30 @@ export const sections: NavSection[] = [
             icon: FilePen,
             description: "Add text, sign, reorder and remove pages.",
           },
+          {
+            href: "/pdf-manager/protect-pdf",
+            label: "Protect PDF",
+            icon: Lock,
+            description: "Lock a PDF with an open password and permissions.",
+          },
+          {
+            href: "/pdf-manager/pdf-to-word",
+            label: "PDF to WORD",
+            icon: FileType,
+            description: "Extract PDF text into an editable Word (.docx) file.",
+          },
+          {
+            href: "/pdf-manager/pdf-to-excel",
+            label: "PDF to EXCEL",
+            icon: FileSpreadsheet,
+            description: "Extract PDF tables into Excel (.xlsx) or CSV.",
+          },
+          {
+            href: "/pdf-manager/split-pdf",
+            label: "Split PDF",
+            icon: Split,
+            description: "Extract page ranges or split every page into separate PDFs.",
+          },
         ],
       },
       {
@@ -163,7 +236,7 @@ export const sections: NavSection[] = [
         label: "Image Manager",
         icon: Image,
         tone: "image",
-        description: "Resize, convert and animate images.",
+        description: "Crop, compress, resize and animate images.",
         children: [
           {
             href: "/image-manager/image-to-gif",
@@ -193,6 +266,164 @@ export const sections: NavSection[] = [
             label: "GIF to Image",
             icon: ImageDown,
             description: "Split a GIF into separate frames.",
+          },
+          {
+            href: "/image-manager/crop-rotate-image",
+            label: "Crop & Rotate Image",
+            icon: Crop,
+            description: "Crop, rotate and flip any image right in your browser.",
+          },
+          {
+            href: "/image-manager/compress-image",
+            label: "Compress Image",
+            icon: Minimize2,
+            description: "Shrink image file sizes while keeping crisp quality.",
+          },
+        ],
+      },
+    ],
+  },
+  {
+    title: "Utilities",
+    items: [
+      {
+        id: "calculator",
+        label: "Calculator",
+        icon: Calculator,
+        tone: "calculator",
+        description: "Math, age, time, BMI and connection speed.",
+        children: [
+          {
+            href: "/calculator/simple-calculator",
+            label: "Simple Calculator",
+            icon: Calculator,
+            description: "Clean arithmetic calculator with history and keyboard support.",
+          },
+          {
+            href: "/calculator/dob-calculator",
+            label: "DOB Calculator",
+            icon: Cake,
+            description: "Find exact age in years, months, days and next birthday.",
+          },
+          {
+            href: "/calculator/time-calculator",
+            label: "Time Calculator",
+            icon: Clock,
+            description: "Add or subtract durations and measure time differences.",
+          },
+          {
+            href: "/calculator/bmi-calculator",
+            label: "BMI Calculator",
+            icon: Activity,
+            description: "Calculate Body Mass Index and healthy weight range.",
+          },
+          {
+            href: "/calculator/internet-speed",
+            label: "Internet Speed",
+            icon: Wifi,
+            description: "Measure live download throughput and latency in your browser.",
+          },
+        ],
+      },
+      {
+        id: "convertor",
+        label: "Convertor",
+        icon: ArrowLeftRight,
+        tone: "convertor",
+        description: "Convert time zones, distance, weight and more.",
+        children: [
+          {
+            href: "/convertor/time-zone-convertor",
+            label: "Time Zone Convertor",
+            icon: Globe,
+            description: "Convert dates and times across global time zones.",
+          },
+          {
+            href: "/convertor/distance-convertor",
+            label: "Distance Convertor",
+            icon: Ruler,
+            description: "Convert between km, miles, meters, feet and inches.",
+          },
+          {
+            href: "/convertor/speed-convertor",
+            label: "Speed Convertor",
+            icon: Gauge,
+            description: "Convert km/h, mph, m/s, knots and Mach.",
+          },
+          {
+            href: "/convertor/weight-convertor",
+            label: "Weight Convertor",
+            icon: Scale,
+            description: "Convert kilograms, pounds, ounces, grams and tons.",
+          },
+          {
+            href: "/convertor/energy-convertor",
+            label: "Energy Convertor",
+            icon: Flame,
+            description: "Convert joules, calories, kcal, kWh and BTU.",
+          },
+          {
+            href: "/convertor/area-convertor",
+            label: "Area Convertor",
+            icon: Maximize2,
+            description: "Convert sq meters, sq feet, acres, hectares and sq km.",
+          },
+          {
+            href: "/convertor/volume-convertor",
+            label: "Volume Convertor",
+            icon: Box,
+            description: "Convert liters, milliliters, gallons, cups and cubic meters.",
+          },
+        ],
+      },
+      {
+        id: "generator",
+        label: "Generator",
+        icon: Sparkles,
+        tone: "generator",
+        description: "Generate structured data, strings, QR codes and passwords.",
+        children: [
+          {
+            href: "/generator/json-generator",
+            label: "JSON Generator",
+            icon: Braces,
+            description: "Build mock JSON arrays from a custom field schema.",
+          },
+          {
+            href: "/generator/xml-generator",
+            label: "XML Generator",
+            icon: FileCode2,
+            description: "Generate structured XML documents from custom fields.",
+          },
+          {
+            href: "/generator/yaml-generator",
+            label: "YAML Generator",
+            icon: FileText,
+            description: "Create clean YAML lists and config samples.",
+          },
+          {
+            href: "/generator/tsv-generator",
+            label: "TSV Generator",
+            icon: Table,
+            description: "Generate tab-separated datasets ready for spreadsheets.",
+          },
+          {
+            href: "/generator/string-generator",
+            label: "String Generator",
+            icon: Type,
+            description: "Create random strings, tokens, hex IDs or custom sets.",
+          },
+          {
+            href: "/generator/qr-code-generator",
+            label: "QR Code Generator",
+            icon: QrCode,
+            description: "Create custom QR codes and download as PNG or SVG.",
+          },
+          {
+            href: "/generator/password-generator",
+            label: "Password Generator",
+            icon: KeyRound,
+            description: "Generate strong random passwords or passphrases locally.",
           },
         ],
       },

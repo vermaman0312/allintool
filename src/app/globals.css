@@ -53,6 +53,9 @@
   --tone-image: #0891b2;
   --tone-ai: #c026d3;
   --tone-games: #16a34a;
+  --tone-calculator: #2563eb;
+  --tone-convertor: #0d9488;
+  --tone-generator: #d97706;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -97,6 +100,9 @@
     --tone-image: #22d3ee;
     --tone-ai: #e879f9;
     --tone-games: #4ade80;
+    --tone-calculator: #60a5fa;
+    --tone-convertor: #2dd4bf;
+    --tone-generator: #fbbf24;
   }
 }
 
@@ -141,6 +147,9 @@
   --tone-image: #22d3ee;
   --tone-ai: #e879f9;
   --tone-games: #4ade80;
+  --tone-calculator: #60a5fa;
+  --tone-convertor: #2dd4bf;
+  --tone-generator: #fbbf24;
 }
 
 @theme inline {
