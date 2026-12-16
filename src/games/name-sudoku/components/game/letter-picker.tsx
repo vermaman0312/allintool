@@ -27,9 +27,16 @@ export function LetterPickerDialog({
   busy?: boolean;
 }) {
   const [letter, setLetter] = useState<string | null>(null);
+  const selectedLetter = letter && !used.includes(letter) ? letter : null;
 
   return (
-    <Dialog.Root open={open} onOpenChange={onOpenChange}>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) setLetter(null);
+        onOpenChange(nextOpen);
+      }}
+    >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0" />
         <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100vw-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 scrollbar-themed overflow-y-auto rounded-2xl border border-sidebar-border bg-sidebar p-5 font-sans shadow-2xl sm:p-6 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95">
@@ -49,7 +56,7 @@ export function LetterPickerDialog({
           <div className="grid grid-cols-6 gap-1.5 sm:grid-cols-7 sm:gap-2" role="radiogroup" aria-label="Letter">
             {ALPHABET.map((l) => {
               const isUsed = used.includes(l);
-              const selected = letter === l;
+              const selected = selectedLetter === l;
               return (
                 <button
                   key={l}
@@ -77,8 +84,8 @@ export function LetterPickerDialog({
               <Shuffle className="size-4" aria-hidden />
               Random letter
             </Button>
-            <Button onClick={() => letter && onPick(letter)} disabled={!letter} loading={busy}>
-              Start with {letter ?? "…"}
+            <Button onClick={() => selectedLetter && onPick(selectedLetter)} disabled={!selectedLetter} loading={busy}>
+              Start with {selectedLetter ?? "…"}
             </Button>
           </div>
         </Dialog.Content>

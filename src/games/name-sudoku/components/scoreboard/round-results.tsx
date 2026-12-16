@@ -5,6 +5,7 @@ import { Tabs } from "radix-ui";
 import { ArrowRight, Hand, LogOut, Play, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { roundWinners } from "../../shared/scoring";
+import { getRoundPicker } from "../../shared/turn";
 import type { GameRound, RoomSnapshot } from "../../shared/types";
 import { api } from "../../services/socket/socket-client";
 import { LetterPickerDialog } from "../game/letter-picker";
@@ -37,6 +38,9 @@ export function RoundResults({
   const { room, me } = snapshot;
   const isHost = room.hostPlayerId === me;
   const isLast = round.roundNumber >= room.totalRounds;
+  const nextRoundNumber = round.roundNumber + 1;
+  const nextPicker = room.letterMode === "turn" ? getRoundPicker(room.players, nextRoundNumber) : null;
+  const isMyTurnToPick = room.letterMode === "turn" && nextPicker?.playerId === me;
   const winners = roundWinners(round.playerScores ?? []);
   const best = round.playerScores?.find((s) => s.playerId === winners[0])?.totalScore ?? 0;
   const stopper = room.players.find((p) => p.playerId === round.stoppedByPlayerId);
@@ -171,6 +175,31 @@ export function RoundResults({
               <Trophy className="size-5" aria-hidden />
               See final results
             </Button>
+          ) : room.letterMode === "turn" ? (
+            isMyTurnToPick ? (
+              <Button
+                size="lg"
+                loading={starting}
+                className="min-w-0 flex-1 sm:flex-none"
+                onClick={() => setPickerOpen(true)}
+              >
+                <Play className="size-5" aria-hidden />
+                Pick letter for round {nextRoundNumber}
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            ) : (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <p className="text-right text-sm text-sidebar-fg">
+                  Waiting for <strong className="text-sidebar-fg-strong">{nextPicker?.playerName ?? "next player"}</strong>{" "}
+                  to pick the letter for round {nextRoundNumber}…
+                </p>
+                {isHost && (
+                  <Button size="sm" variant="outline" loading={starting} onClick={() => setPickerOpen(true)}>
+                    Pick as host
+                  </Button>
+                )}
+              </div>
+            )
           ) : isHost ? (
             <Button
               size="lg"
@@ -179,11 +208,11 @@ export function RoundResults({
               onClick={() => (room.letterMode === "manual" ? setPickerOpen(true) : next())}
             >
               <Play className="size-5" aria-hidden />
-              Start round {round.roundNumber + 1}
+              Start round {nextRoundNumber}
               <ArrowRight className="size-4" aria-hidden />
             </Button>
           ) : (
-            <p className="text-right text-sm text-sidebar-fg">Waiting for the host to start round {round.roundNumber + 1}…</p>
+            <p className="text-right text-sm text-sidebar-fg">Waiting for the host to start round {nextRoundNumber}…</p>
           )}
         </div>
       </div>
@@ -192,7 +221,11 @@ export function RoundResults({
         open={pickerOpen}
         onOpenChange={setPickerOpen}
         used={room.rounds.map((r) => r.alphabet)}
-        title={`Letter for round ${round.roundNumber + 1}`}
+        title={
+          isMyTurnToPick
+            ? `Your turn · Letter for round ${nextRoundNumber}`
+            : `Letter for round ${nextRoundNumber}`
+        }
         onPick={next}
         busy={starting}
       />

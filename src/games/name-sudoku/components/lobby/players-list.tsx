@@ -2,7 +2,7 @@
 
 import { Crown, Mic, MicOff, Volume2, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { setPlayerVoiceMuted } from "../../hooks/use-voice-chat";
+import { setPlayerVoiceMuted, toggleVoiceMute, useVoiceStore } from "../../hooks/use-voice-chat";
 import type { GameRoom } from "../../shared/types";
 import { useGameStore } from "../../store/game-store";
 import { Badge, Button, PlayerAvatar } from "../common/ui";
@@ -25,6 +25,8 @@ export function PlayersList({
   const openPeers = useGameStore((s) => s.openPeers);
   const voiceParticipants = useGameStore((s) => s.voiceParticipants);
   const speakingIds = useGameStore((s) => s.speakingIds);
+  const selfJoinedVoice = useVoiceStore((s) => s.joined);
+  const selfMuted = useVoiceStore((s) => s.muted || s.deafened);
   const isHost = room.hostPlayerId === me;
   const players = [...room.players].sort((a, b) =>
     showScores ? b.totalScore - a.totalScore : a.joinedAt - b.joinedAt,
@@ -87,19 +89,38 @@ export function PlayersList({
                 )}
               </p>
             </div>
-            {isHost && p.playerId !== me && voice?.joined && p.connectionStatus === "connected" && (
-              <Button
-                size="sm"
-                variant={voice.muted ? "danger" : "soft"}
-                onClick={() => void setPlayerVoiceMuted(p.playerId, !voice.muted)}
-                title={voice.muted ? `Unmute ${p.playerName}` : `Mute ${p.playerName}`}
-                aria-label={voice.muted ? `Unmute ${p.playerName}` : `Mute ${p.playerName}`}
-                className={cn("h-7 px-2.5 text-xs", voice.muted && "bg-danger-soft text-danger hover:opacity-90")}
-              >
-                {voice.muted ? <MicOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />}
-                <span>{voice.muted ? "Unmute" : "Mute"}</span>
-              </Button>
-            )}
+            {p.connectionStatus === "connected" &&
+              (p.playerId === me ? (
+                selfJoinedVoice && (
+                  <Button
+                    size="sm"
+                    variant={selfMuted ? "danger" : "soft"}
+                    onClick={() => void toggleVoiceMute()}
+                    aria-pressed={selfMuted}
+                    title={selfMuted ? "Unmute your microphone" : "Mute your microphone"}
+                    aria-label={selfMuted ? "Unmute your microphone" : "Mute your microphone"}
+                    className={cn("h-7 px-2.5 text-xs", selfMuted && "bg-danger-soft text-danger hover:opacity-90")}
+                  >
+                    {selfMuted ? <MicOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />}
+                    <span>{selfMuted ? "Unmute" : "Mute"}</span>
+                  </Button>
+                )
+              ) : (
+                isHost &&
+                voice?.joined && (
+                  <Button
+                    size="sm"
+                    variant={voice.muted ? "danger" : "soft"}
+                    onClick={() => void setPlayerVoiceMuted(p.playerId, !voice.muted)}
+                    title={voice.muted ? `Unmute ${p.playerName}` : `Mute ${p.playerName}`}
+                    aria-label={voice.muted ? `Unmute ${p.playerName}` : `Mute ${p.playerName}`}
+                    className={cn("h-7 px-2.5 text-xs", voice.muted && "bg-danger-soft text-danger hover:opacity-90")}
+                  >
+                    {voice.muted ? <MicOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />}
+                    <span>{voice.muted ? "Unmute" : "Mute"}</span>
+                  </Button>
+                )
+              ))}
             {p.isHost ? (
               <Badge tone="primary">
                 <Crown className="size-3" aria-hidden />

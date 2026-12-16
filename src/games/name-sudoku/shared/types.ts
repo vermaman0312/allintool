@@ -4,7 +4,7 @@
 export type RoomStatus = "lobby" | "playing" | "finished";
 export type RoundStatus = "active" | "scored";
 export type ConnectionStatus = "connected" | "disconnected" | "left";
-export type LetterMode = "random" | "manual";
+export type LetterMode = "random" | "manual" | "turn";
 
 export interface Category {
   id: string;

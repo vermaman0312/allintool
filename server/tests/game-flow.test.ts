@@ -258,6 +258,48 @@ describe("rounds, privacy, STOP and scoring", () => {
     assert.equal(atal.snap().room.status, "lobby");
     assert.ok(atal.snap().room.players.every((p) => p.totalScore === 0));
   });
+
+  test("turn letter mode: each player picks the letter in join order", async () => {
+    const aman = await host({ totalRounds: 4, letterMode: "turn" });
+    const code = aman.session.roomCode;
+    const atal = await player(code, "Atal");
+    const siku = await player(code, "Siku");
+    await settle();
+
+    // Round 1: Host picks.
+    assert.ok((await aman.call("start-game", { letter: "A" })).ok);
+    await settle();
+    assert.equal(currentRound(siku).alphabet, "A");
+
+    const r1 = currentRound(aman).roundId;
+    assert.ok((await aman.call("stop-round", { roundId: r1, answers: sheet(aman, ["Ant", "Avatar", "Apple", "Agra"]) })).ok);
+    await settle();
+
+    // Round 2: Player 2 (Atal) picks; Player 3 (Siku) cannot pick out of turn.
+    assert.equal((await siku.call("next-round", { letter: "B" })).ok, false);
+    assert.ok((await atal.call("next-round", { letter: "B" })).ok);
+    await settle();
+    assert.equal(currentRound(aman).alphabet, "B");
+
+    const r2 = currentRound(atal).roundId;
+    assert.ok((await atal.call("stop-round", { roundId: r2, answers: sheet(atal, ["Bear", "Batman", "Banana", "Berlin"]) })).ok);
+    await settle();
+
+    // Round 3: Player 3 (Siku) picks.
+    assert.equal((await atal.call("next-round", { letter: "C" })).ok, false);
+    assert.ok((await siku.call("next-round", { letter: "C" })).ok);
+    await settle();
+    assert.equal(currentRound(aman).alphabet, "C");
+
+    const r3 = currentRound(siku).roundId;
+    assert.ok((await siku.call("stop-round", { roundId: r3, answers: sheet(siku, ["Cat", "Coco", "Cherry", "Cairo"]) })).ok);
+    await settle();
+
+    // Round 4: wraps around to Host (Aman).
+    assert.ok((await aman.call("next-round", { letter: "D" })).ok);
+    await settle();
+    assert.equal(currentRound(atal).alphabet, "D");
+  });
 });
 
 describe("disconnects and reconnects", () => {

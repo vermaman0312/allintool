@@ -6,6 +6,7 @@ import type { RoomSnapshot } from "../../shared/types";
 import { api } from "../../services/socket/socket-client";
 import { LetterPickerDialog } from "../game/letter-picker";
 import { ReactionBar } from "../game/overlays";
+import { VoiceChatBar } from "../game/voice-bar";
 import { Badge, Button, Card, ErrorBanner, SectionTitle } from "../common/ui";
 import { CategoryConfig } from "./category-config";
 import { PlayersList } from "./players-list";
@@ -71,7 +72,7 @@ export function LobbyScreen({ snapshot, onLeave }: { snapshot: RoomSnapshot; onL
   return (
     <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-4 pb-24 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:pb-0">
       {/* Room info */}
-      <Card className="lg:col-span-2">
+      <Card className="flex flex-col gap-4 lg:col-span-2">
         <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="min-w-0">
             <p className="text-[11px] font-medium tracking-wider text-sidebar-label uppercase">Waiting lobby</p>
@@ -105,6 +106,7 @@ export function LobbyScreen({ snapshot, onLeave }: { snapshot: RoomSnapshot; onL
             </div>
           </div>
         </div>
+        <VoiceChatBar embedded />
       </Card>
 
       {/* Players */}
@@ -149,7 +151,9 @@ export function LobbyScreen({ snapshot, onLeave }: { snapshot: RoomSnapshot; onL
               size="lg"
               className="min-w-0 flex-1 sm:flex-none"
               loading={starting}
-              onClick={() => (room.letterMode === "manual" ? setPickerOpen(true) : start())}
+              onClick={() =>
+                room.letterMode === "manual" || room.letterMode === "turn" ? setPickerOpen(true) : start()
+              }
             >
               <Play className="size-5" aria-hidden />
               Start Game

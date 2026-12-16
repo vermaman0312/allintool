@@ -151,11 +151,13 @@ export function RoomScreen() {
     );
   }
 
+  const inLobby = room.status === "lobby" || !round;
+
   return (
     <div className="flex flex-col gap-4">
       <ScrollToTopOn phase={`${room.status}:${round?.roundId}:${round?.status}:${showFinal}`} />
       <ConnectionBanner />
-      <VoiceChatBar />
+      {!inLobby && <VoiceChatBar />}
       {screen}
       <RoundCueOverlay />
       <ReactionLayer />

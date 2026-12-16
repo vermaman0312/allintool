@@ -14,10 +14,12 @@ import { useGameStore } from "../../store/game-store";
 import { Button, PlayerAvatar } from "../common/ui";
 
 /**
- * Persistent room voice bar (works across lobby, rounds, and scoreboard).
- * Players can join/leave WebRTC voice chat, mute/unmute, and see who's speaking.
+ * Room voice chat bar.
+ * - `embedded`: rendered directly inside the Waiting Lobby card (shows voice-joined
+ *   chips + Join/Deafen/Leave; Mute/Unmute controls live in the Players list).
+ * - standalone: rendered at the top of the screen during active rounds & results.
  */
-export function VoiceChatBar() {
+export function VoiceChatBar({ embedded = false }: { embedded?: boolean }) {
   const snapshot = useGameStore((s) => s.snapshot);
   const voiceParticipants = useGameStore((s) => s.voiceParticipants);
   const speakingIds = useGameStore((s) => s.speakingIds);
@@ -39,8 +41,8 @@ export function VoiceChatBar() {
   const someoneSpeaking = inVoicePlayers.some((p) => speakingIds.includes(p.playerId));
   const effectiveMuted = muted || deafened;
 
-  return (
-    <div className="mx-auto w-full max-w-5xl rounded-2xl border border-sidebar-border bg-sidebar px-3.5 py-2.5 shadow-sm shadow-primary/5 sm:px-4">
+  const content = (
+    <>
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         {/* Left: status */}
         <div className="flex min-w-0 items-center gap-2.5">
@@ -80,7 +82,7 @@ export function VoiceChatBar() {
                 ? deafened
                   ? "Audio deafened — mic and speakers muted"
                   : listenOnly
-                    ? "Listening only (microphone unavailable)"
+                    ? "Listening only (mic requires HTTPS or localhost)"
                     : muted
                       ? "Microphone muted — tap Unmute to speak"
                       : "Live WebRTC voice active"
@@ -91,14 +93,14 @@ export function VoiceChatBar() {
           </div>
         </div>
 
-        {/* Middle: active voice participants */}
+        {/* Middle: voice joined chips */}
         {inVoicePlayers.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-1.5" aria-label="Players in voice chat">
             {inVoicePlayers.slice(0, 8).map((p) => {
               const speaking = speakingIds.includes(p.playerId);
               const voice = voiceParticipants[p.playerId];
               const isMuted = Boolean(voice?.muted);
-              const canHostToggle = isHost && p.playerId !== me;
+              const canHostToggle = !embedded && isHost && p.playerId !== me;
 
               const chipClass = cn(
                 "relative flex items-center gap-1.5 rounded-full border px-1.5 py-0.5 pr-2 text-xs transition-all",
@@ -110,7 +112,7 @@ export function VoiceChatBar() {
                 canHostToggle && "cursor-pointer hover:border-primary/50",
               );
 
-              const content = (
+              const chipBody = (
                 <>
                   <PlayerAvatar name={p.playerName} id={p.playerId} size="sm" className="size-5 text-[10px]" />
                   <span className="max-w-20 truncate font-medium">
@@ -133,7 +135,7 @@ export function VoiceChatBar() {
                   aria-label={isMuted ? `Unmute ${p.playerName}` : `Mute ${p.playerName}`}
                   className={chipClass}
                 >
-                  {content}
+                  {chipBody}
                 </button>
               ) : (
                 <div
@@ -141,7 +143,7 @@ export function VoiceChatBar() {
                   title={`${p.playerName}${isMuted ? " (muted)" : speaking ? " (speaking)" : ""}`}
                   className={chipClass}
                 >
-                  {content}
+                  {chipBody}
                 </div>
               );
             })}
@@ -160,17 +162,19 @@ export function VoiceChatBar() {
             </Button>
           ) : (
             <>
-              <Button
-                size="sm"
-                variant={effectiveMuted ? "danger" : "soft"}
-                onClick={() => void toggleVoiceMute()}
-                aria-pressed={effectiveMuted}
-                title={effectiveMuted ? "Unmute microphone" : "Mute microphone"}
-                className={cn(effectiveMuted && "bg-danger-soft text-danger hover:opacity-90")}
-              >
-                {effectiveMuted ? <MicOff className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
-                <span>{effectiveMuted ? "Unmute" : "Mute"}</span>
-              </Button>
+              {!embedded && (
+                <Button
+                  size="sm"
+                  variant={effectiveMuted ? "danger" : "soft"}
+                  onClick={() => void toggleVoiceMute()}
+                  aria-pressed={effectiveMuted}
+                  title={effectiveMuted ? "Unmute microphone" : "Mute microphone"}
+                  className={cn(effectiveMuted && "bg-danger-soft text-danger hover:opacity-90")}
+                >
+                  {effectiveMuted ? <MicOff className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
+                  <span>{effectiveMuted ? "Unmute" : "Mute"}</span>
+                </Button>
+              )}
               <Button
                 size="icon"
                 variant={deafened ? "danger" : "soft"}
@@ -202,6 +206,16 @@ export function VoiceChatBar() {
           {error}
         </p>
       )}
+    </>
+  );
+
+  if (embedded) {
+    return <div className="border-t border-sidebar-border pt-4">{content}</div>;
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-5xl rounded-2xl border border-sidebar-border bg-sidebar px-3.5 py-2.5 shadow-sm shadow-primary/5 sm:px-4">
+      {content}
     </div>
   );
 }

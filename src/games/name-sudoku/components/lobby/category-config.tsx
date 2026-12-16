@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { Plus, Shuffle, Type, X } from "lucide-react";
+import { Plus, Shuffle, Type, Users, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { LIMITS, SUGGESTED_CATEGORIES } from "../../shared/constants";
+import { turnOrderPlayers } from "../../shared/turn";
 import type { GameRoom, LetterMode } from "../../shared/types";
 import { api } from "../../services/socket/socket-client";
 import { saveConfig, getConfig } from "../../services/storage/storage";
@@ -132,11 +133,12 @@ export function CategoryConfig({ room, isHost }: { room: GameRoom; isHost: boole
 
       <div>
         <p className="mb-2 text-sm font-medium text-sidebar-fg-strong">Letter for each round</p>
-        <div role="radiogroup" aria-label="Letter for each round" className="grid grid-cols-2 gap-2">
+        <div role="radiogroup" aria-label="Letter for each round" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           {(
             [
               { mode: "random", label: "Random", hint: "Picked by the game", icon: Shuffle },
-              { mode: "manual", label: "Host picks", hint: "Chosen each round", icon: Type },
+              { mode: "manual", label: "Host picks", hint: "Host chooses each round", icon: Type },
+              { mode: "turn", label: "Each player picks", hint: "Players take turns", icon: Users },
             ] as const
           ).map(({ mode, label, hint, icon: Icon }) => {
             const selected = room.letterMode === mode;
@@ -165,6 +167,16 @@ export function CategoryConfig({ room, isHost }: { room: GameRoom; isHost: boole
             );
           })}
         </div>
+        {room.letterMode === "turn" && (
+          <p className="mt-2 text-xs text-sidebar-fg">
+            Turn order:{" "}
+            <span className="font-medium text-sidebar-fg-strong">
+              {turnOrderPlayers(room.players)
+                .map((p, idx) => `R${idx + 1} ${p.playerName}`)
+                .join(" → ")}
+            </span>
+          </p>
+        )}
       </div>
 
       {error && <ErrorBanner>{error}</ErrorBanner>}

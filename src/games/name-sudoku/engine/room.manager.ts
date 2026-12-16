@@ -8,6 +8,7 @@ import type {
   UpdateConfigPayload,
 } from "../shared/events";
 import { overrideKey, rankPlayers, scoreRound } from "../shared/scoring";
+import { getRoundPicker } from "../shared/turn";
 import type {
   AnswerSheet,
   Category,
@@ -208,7 +209,14 @@ export class RoomManager {
   }
 
   nextRound(room: ServerRoom, player: ServerPlayer, raw: unknown): ServerRound {
-    this.requireHost(room, player);
+    if (room.letterMode === "turn") {
+      const picker = getRoundPicker([...room.players.values()], room.currentRound + 1);
+      if (player.playerId !== picker?.playerId && player.playerId !== room.hostPlayerId) {
+        throw new GameError(`It's ${picker?.playerName ?? "another player"}'s turn to pick the letter.`);
+      }
+    } else {
+      this.requireHost(room, player);
+    }
     if (room.status !== "playing") throw new GameError("The game is not in progress.");
     const current = room.rounds.at(-1);
     if (current && current.status !== "scored") throw new GameError("The current round hasn't finished yet.");
@@ -220,7 +228,7 @@ export class RoomManager {
     const p = isObject(raw) ? (raw as RoundStartPayload) : {};
     const used = room.rounds.map((r) => r.alphabet);
     let alphabet: string;
-    if (room.letterMode === "manual" && p.letter !== undefined) {
+    if ((room.letterMode === "manual" || room.letterMode === "turn") && p.letter !== undefined) {
       alphabet = requireLetter(p.letter);
       if (used.includes(alphabet)) throw new GameError(`${alphabet} was already played in this game.`);
     } else {
@@ -453,7 +461,7 @@ function parseCategories(raw: unknown, existing: Category[] = []): Category[] {
 }
 
 function parseLetterMode(v: unknown): LetterMode | undefined {
-  return v === "random" || v === "manual" ? v : undefined;
+  return v === "random" || v === "manual" || v === "turn" ? v : undefined;
 }
 
 function parseSheet(raw: unknown, categories: Category[]): AnswerSheet {
