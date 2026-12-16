@@ -1,6 +1,5 @@
+import { connection } from "next/server";
 import { isBlockedHost, resolveYouTubeStreamUrl } from "@/lib/video-extract";
-
-export const dynamic = "force-dynamic";
 
 function safeFilename(raw: string, ext: string): string {
   const clean = raw
@@ -12,6 +11,7 @@ function safeFilename(raw: string, ext: string): string {
 }
 
 export async function GET(req: Request) {
+  await connection();
   try {
     const { searchParams } = new URL(req.url);
     const source = searchParams.get("source");

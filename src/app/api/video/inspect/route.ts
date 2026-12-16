@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { inspectOtherVideoUrl, inspectYouTubeVideo, type VideoSourceKind } from "@/lib/video-extract";
 
-export const dynamic = "force-dynamic";
-
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as { url?: unknown; source?: unknown };
