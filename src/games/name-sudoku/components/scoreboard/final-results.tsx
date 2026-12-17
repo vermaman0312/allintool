@@ -30,6 +30,7 @@ export function FinalResults({
   me,
   live,
   isHost = false,
+  leaving = false,
   onPlayAgain,
   onLeave,
 }: {
@@ -37,6 +38,7 @@ export function FinalResults({
   me: string;
   live: boolean;
   isHost?: boolean;
+  leaving?: boolean;
   onPlayAgain?: () => Promise<string | null>;
   onLeave?: (to?: string) => void;
 }) {
@@ -50,6 +52,7 @@ export function FinalResults({
   const [reviewIndex, setReviewIndex] = useState(scoredRounds.length - 1);
   const reviewRound = scoredRounds[reviewIndex];
   const [busy, setBusy] = useState(false);
+  const [leavingAction, setLeavingAction] = useState<"leave" | "new" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const meRow = ranked.find((r) => r.playerId === me);
@@ -137,25 +140,44 @@ export function FinalResults({
               : "The host can start a new game in this room, or you can head out."}
           </p>
           <div className="flex flex-col gap-2 min-[420px]:flex-row">
-            <Button variant="ghost" onClick={() => onLeave?.()}>
-              <LogOut className="size-4" aria-hidden />
-              Leave
+            <Button
+              variant="ghost"
+              loading={leavingAction === "leave" || (leaving && leavingAction !== "new")}
+              disabled={busy || leaving || leavingAction !== null}
+              onClick={() => {
+                setLeavingAction("leave");
+                onLeave?.();
+              }}
+            >
+              {leavingAction !== "leave" && !(leaving && leavingAction !== "new") && (
+                <LogOut className="size-4" aria-hidden />
+              )}
+              {leavingAction === "leave" || (leaving && leavingAction !== "new") ? "Leaving…" : "Leave"}
             </Button>
-            <Button variant="outline" onClick={() => onLeave?.("/games/name-sudoku/create")}>
-              <Plus className="size-4" aria-hidden />
-              New game
+            <Button
+              variant="outline"
+              loading={leavingAction === "new"}
+              disabled={busy || leaving || leavingAction !== null}
+              onClick={() => {
+                setLeavingAction("new");
+                onLeave?.("/games/name-sudoku/create");
+              }}
+            >
+              {leavingAction !== "new" && <Plus className="size-4" aria-hidden />}
+              {leavingAction === "new" ? "Opening…" : "New game"}
             </Button>
             {isHost && (
               <Button
                 loading={busy}
+                disabled={leaving || leavingAction !== null}
                 onClick={async () => {
                   setBusy(true);
                   setError((await onPlayAgain?.()) ?? null);
                   setBusy(false);
                 }}
               >
-                <RotateCcw className="size-4" aria-hidden />
-                Play again
+                {!busy && <RotateCcw className="size-4" aria-hidden />}
+                {busy ? "Starting…" : "Play again"}
               </Button>
             )}
           </div>

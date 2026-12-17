@@ -40,23 +40,28 @@ export function CreateRoomForm() {
     setBusy(true);
     setServerError(null);
     useGameStore.getState().reset();
-    const res = await api.createRoom({
-      gameName: gameName.trim(),
-      playerName: playerName.trim(),
-      maxPlayers,
-      totalRounds,
-      categories: saved.categories,
-      letterMode: saved.letterMode,
-    });
-    if (!res.ok) {
+    try {
+      const res = await api.createRoom({
+        gameName: gameName.trim(),
+        playerName: playerName.trim(),
+        maxPlayers,
+        totalRounds,
+        categories: saved.categories,
+        letterMode: saved.letterMode,
+      });
+      if (!res.ok) {
+        setBusy(false);
+        setServerError(res.error);
+        return;
+      }
+      saveConfig({ ...saved, gameName: gameName.trim(), maxPlayers, totalRounds });
+      saveSession(res.session, playerName.trim());
+      setActiveSession(res.session, playerName.trim());
+      router.push(`/games/name-sudoku/room?code=${res.session.roomCode}`);
+    } catch {
       setBusy(false);
-      setServerError(res.error);
-      return;
+      setServerError("Could not create the game room. Please try again.");
     }
-    saveConfig({ ...saved, gameName: gameName.trim(), maxPlayers, totalRounds });
-    saveSession(res.session, playerName.trim());
-    setActiveSession(res.session, playerName.trim());
-    router.push(`/games/name-sudoku/room?code=${res.session.roomCode}`);
   }
 
   return (
@@ -141,7 +146,7 @@ export function CreateRoomForm() {
           {serverError && <ErrorBanner>{serverError}</ErrorBanner>}
 
           <Button type="submit" size="lg" loading={busy} className="mt-1 w-full">
-            Create Game Room
+            {busy ? "Creating Game Room…" : "Create Game Room"}
           </Button>
         </form>
       </Card>

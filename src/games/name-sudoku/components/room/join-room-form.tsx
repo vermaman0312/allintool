@@ -39,24 +39,29 @@ export function JoinRoomForm() {
     setBusy(true);
     setServerError(null);
     useGameStore.getState().reset();
-    // If this device already has a non-host seat in the room, reclaim it.
-    const existing = getSession(code);
-    const hostRoom = getHostRoom(code);
-    const reclaim = existing && hostRoom?.hostPlayerId !== existing.playerId ? existing : null;
-    const res = await api.joinRoom({
-      roomCode: code,
-      playerName: playerName.trim(),
-      playerId: reclaim?.playerId,
-      token: reclaim?.token,
-    });
-    if (!res.ok) {
+    try {
+      // If this device already has a non-host seat in the room, reclaim it.
+      const existing = getSession(code);
+      const hostRoom = getHostRoom(code);
+      const reclaim = existing && hostRoom?.hostPlayerId !== existing.playerId ? existing : null;
+      const res = await api.joinRoom({
+        roomCode: code,
+        playerName: playerName.trim(),
+        playerId: reclaim?.playerId,
+        token: reclaim?.token,
+      });
+      if (!res.ok) {
+        setBusy(false);
+        setServerError(res.error);
+        return;
+      }
+      saveSession(res.session, playerName.trim());
+      setActiveSession(res.session, playerName.trim());
+      router.push(`/games/name-sudoku/room?code=${res.session.roomCode}`);
+    } catch {
       setBusy(false);
-      setServerError(res.error);
-      return;
+      setServerError("Could not join the game room. Please try again.");
     }
-    saveSession(res.session, playerName.trim());
-    setActiveSession(res.session, playerName.trim());
-    router.push(`/games/name-sudoku/room?code=${res.session.roomCode}`);
   }
 
   return (
@@ -112,7 +117,7 @@ export function JoinRoomForm() {
           {serverError && <ErrorBanner>{serverError}</ErrorBanner>}
 
           <Button type="submit" size="lg" loading={busy} className="mt-1 w-full">
-            Join Game
+            {busy ? "Joining Game…" : "Join Game"}
           </Button>
         </form>
       </Card>

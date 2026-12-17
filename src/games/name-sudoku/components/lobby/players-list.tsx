@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Crown, Mic, MicOff, Volume2, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { setPlayerVoiceMuted, toggleVoiceMute, useVoiceStore } from "../../hooks/use-voice-chat";
@@ -28,6 +29,7 @@ export function PlayersList({
   const selfJoinedVoice = useVoiceStore((s) => s.joined);
   const selfMuted = useVoiceStore((s) => s.muted || s.deafened);
   const requestingMic = useVoiceStore((s) => s.requestingMic);
+  const [moderatingId, setModeratingId] = useState<string | null>(null);
   const isHost = room.hostPlayerId === me;
   const players = [...room.players].sort((a, b) =>
     showScores ? b.totalScore - a.totalScore : a.joinedAt - b.joinedAt,
@@ -103,7 +105,8 @@ export function PlayersList({
                     aria-label={selfMuted ? "Unmute your microphone" : "Mute your microphone"}
                     className={cn("h-7 px-2.5 text-xs", selfMuted && "bg-danger-soft text-danger hover:opacity-90")}
                   >
-                    {selfMuted ? <MicOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />}
+                    {!requestingMic &&
+                      (selfMuted ? <MicOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />)}
                     <span>{selfMuted ? "Unmute" : "Mute"}</span>
                   </Button>
                 )
@@ -113,12 +116,21 @@ export function PlayersList({
                   <Button
                     size="sm"
                     variant={voice.muted ? "danger" : "soft"}
-                    onClick={() => void setPlayerVoiceMuted(p.playerId, !voice.muted)}
+                    loading={moderatingId === p.playerId}
+                    onClick={async () => {
+                      setModeratingId(p.playerId);
+                      try {
+                        await setPlayerVoiceMuted(p.playerId, !voice.muted);
+                      } finally {
+                        setModeratingId(null);
+                      }
+                    }}
                     title={voice.muted ? `Unmute ${p.playerName}` : `Mute ${p.playerName}`}
                     aria-label={voice.muted ? `Unmute ${p.playerName}` : `Mute ${p.playerName}`}
                     className={cn("h-7 px-2.5 text-xs", voice.muted && "bg-danger-soft text-danger hover:opacity-90")}
                   >
-                    {voice.muted ? <MicOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />}
+                    {moderatingId !== p.playerId &&
+                      (voice.muted ? <MicOff className="size-3.5" aria-hidden /> : <Mic className="size-3.5" aria-hidden />)}
                     <span>{voice.muted ? "Unmute" : "Mute"}</span>
                   </Button>
                 )

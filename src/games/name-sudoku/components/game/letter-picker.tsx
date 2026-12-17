@@ -80,12 +80,12 @@ export function LetterPickerDialog({
           </div>
 
           <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <Button variant="soft" onClick={() => onPick(undefined)} disabled={busy}>
-              <Shuffle className="size-4" aria-hidden />
-              Random letter
+            <Button variant="soft" onClick={() => onPick(undefined)} loading={busy}>
+              {!busy && <Shuffle className="size-4" aria-hidden />}
+              {busy ? "Starting…" : "Random letter"}
             </Button>
             <Button onClick={() => selectedLetter && onPick(selectedLetter)} disabled={!selectedLetter} loading={busy}>
-              Start with {selectedLetter ?? "…"}
+              {busy ? "Starting…" : `Start with ${selectedLetter ?? "…"}`}
             </Button>
           </div>
         </Dialog.Content>

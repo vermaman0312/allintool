@@ -33,7 +33,15 @@ function useCopied() {
   return { copied, copy };
 }
 
-export function LobbyScreen({ snapshot, onLeave }: { snapshot: RoomSnapshot; onLeave: () => void }) {
+export function LobbyScreen({
+  snapshot,
+  leaving = false,
+  onLeave,
+}: {
+  snapshot: RoomSnapshot;
+  leaving?: boolean;
+  onLeave: () => void;
+}) {
   const { room, me } = snapshot;
   const isHost = room.hostPlayerId === me;
   const host = room.players.find((p) => p.isHost);
@@ -141,9 +149,9 @@ export function LobbyScreen({ snapshot, onLeave }: { snapshot: RoomSnapshot; onL
       {/* Actions — sticky at the bottom on phones */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-sidebar-border bg-sidebar/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none lg:col-span-2">
         <div className="mx-auto flex max-w-5xl items-center gap-3">
-          <Button variant="ghost" onClick={onLeave} className="shrink-0">
-            <LogOut className="size-4" aria-hidden />
-            <span className="hidden min-[400px]:inline">Leave</span>
+          <Button variant="ghost" loading={leaving} onClick={onLeave} className="shrink-0">
+            {!leaving && <LogOut className="size-4" aria-hidden />}
+            <span className="hidden min-[400px]:inline">{leaving ? "Leaving…" : "Leave"}</span>
           </Button>
           <div className="flex-1" />
           {isHost ? (
@@ -151,12 +159,13 @@ export function LobbyScreen({ snapshot, onLeave }: { snapshot: RoomSnapshot; onL
               size="lg"
               className="min-w-0 flex-1 sm:flex-none"
               loading={starting}
+              disabled={leaving}
               onClick={() =>
                 room.letterMode === "manual" || room.letterMode === "turn" ? setPickerOpen(true) : start()
               }
             >
-              <Play className="size-5" aria-hidden />
-              Start Game
+              {!starting && <Play className="size-5" aria-hidden />}
+              {starting ? "Starting…" : "Start Game"}
             </Button>
           ) : (
             <p className="text-right text-sm text-sidebar-fg">

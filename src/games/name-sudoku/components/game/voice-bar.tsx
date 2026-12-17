@@ -165,8 +165,8 @@ export function VoiceChatBar({ embedded = false }: { embedded?: boolean }) {
         <div className="flex flex-wrap items-center gap-1.5">
           {!joined ? (
             <Button size="sm" variant="primary" loading={connecting} onClick={() => void joinVoiceChat()}>
-              <Mic className="size-4" aria-hidden />
-              Join Voice
+              {!connecting && <Mic className="size-4" aria-hidden />}
+              {connecting ? "Joining Voice…" : "Join Voice"}
             </Button>
           ) : (
             <>
@@ -189,8 +189,8 @@ export function VoiceChatBar({ embedded = false }: { embedded?: boolean }) {
                   onClick={() => void enableVoiceMicrophone()}
                   title="Ask browser permission and turn on your microphone"
                 >
-                  <Mic className="size-4" aria-hidden />
-                  <span>Allow Mic</span>
+                  {!requestingMic && <Mic className="size-4" aria-hidden />}
+                  <span>{requestingMic ? "Asking…" : "Allow Mic"}</span>
                 </Button>
               ) : (
                 !embedded && (
@@ -203,7 +203,8 @@ export function VoiceChatBar({ embedded = false }: { embedded?: boolean }) {
                     title={effectiveMuted ? "Unmute microphone" : "Mute microphone"}
                     className={cn(effectiveMuted && "bg-danger-soft text-danger hover:opacity-90")}
                   >
-                    {effectiveMuted ? <MicOff className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />}
+                    {!requestingMic &&
+                      (effectiveMuted ? <MicOff className="size-4" aria-hidden /> : <Mic className="size-4" aria-hidden />)}
                     <span>{effectiveMuted ? "Unmute" : "Mute"}</span>
                   </Button>
                 )

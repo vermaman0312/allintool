@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect } from "react";
+import { use, useEffect, useState } from "react";
 import { browser } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -60,16 +60,24 @@ export function RoomScreen() {
   const snapshot = useGameStore((s) => s.snapshot);
   const connection = useGameStore((s) => s.connection);
   const fatal = useGameStore((s) => s.fatal);
+  const [leaving, setLeaving] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   useVoiceChat(Boolean(snapshot && snapshot.room.roomCode === code && !fatal));
 
   async function leave(to = "/games/name-sudoku") {
-    leaveVoiceChat();
-    await api.leaveRoom();
-    forgetSession(code);
-    forgetHostRoom(code);
-    disconnectSocket();
-    useGameStore.getState().reset();
-    router.push(to);
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      leaveVoiceChat();
+      await api.leaveRoom();
+      forgetSession(code);
+      forgetHostRoom(code);
+      disconnectSocket();
+      useGameStore.getState().reset();
+      router.push(to);
+    } catch {
+      setLeaving(false);
+    }
   }
 
   if (!code) {
@@ -101,9 +109,16 @@ export function RoomScreen() {
         <Problem
           title="Can't connect to the room"
           action={
-            <Button onClick={retryConnection}>
-              <RefreshCw className="size-4" aria-hidden />
-              Try again
+            <Button
+              loading={retrying}
+              onClick={() => {
+                setRetrying(true);
+                retryConnection();
+                setTimeout(() => setRetrying(false), 1200);
+              }}
+            >
+              {!retrying && <RefreshCw className="size-4" aria-hidden />}
+              {retrying ? "Retrying…" : "Try again"}
             </Button>
           }
         >
@@ -120,7 +135,7 @@ export function RoomScreen() {
 
   let screen: React.ReactNode;
   if (room.status === "lobby" || !round) {
-    screen = <LobbyScreen snapshot={snapshot} onLeave={() => leave()} />;
+    screen = <LobbyScreen snapshot={snapshot} leaving={leaving} onLeave={() => void leave()} />;
   } else if (showFinal) {
     screen = (
       <FinalResults
@@ -128,7 +143,8 @@ export function RoomScreen() {
         me={me}
         live
         isHost={room.hostPlayerId === me}
-        onLeave={leave}
+        leaving={leaving}
+        onLeave={(to) => void leave(to)}
         onPlayAgain={async () => {
           const res = await api.playAgain();
           return res.ok ? null : res.error;
@@ -142,11 +158,12 @@ export function RoomScreen() {
       <RoundResults
         snapshot={snapshot}
         round={round}
+        leaving={leaving}
         onShowFinal={async () => {
           const res = await api.showFinalResults();
           return res.ok ? null : res.error;
         }}
-        onLeave={() => leave()}
+        onLeave={() => void leave()}
       />
     );
   }

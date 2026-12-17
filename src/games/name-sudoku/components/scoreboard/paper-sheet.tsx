@@ -1,7 +1,7 @@
 "use client";
 
 import { DropdownMenu } from "radix-ui";
-import { Check, ChevronDown, Crown, Percent, RotateCcw, X } from "lucide-react";
+import { Check, ChevronDown, Crown, LoaderCircle, Percent, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { overrideKey } from "../../shared/scoring";
 import type { AnswerOverrideValue, AnswerVerdict, Category, CategoryScore, GameRound, Player } from "../../shared/types";
@@ -41,6 +41,7 @@ export function PaperSheet({
   isMe,
   isWinner,
   canCorrect,
+  correctingCategoryId,
   onCorrect,
 }: {
   player: Player;
@@ -49,6 +50,7 @@ export function PaperSheet({
   isMe: boolean;
   isWinner: boolean;
   canCorrect: boolean;
+  correctingCategoryId?: string | null;
   onCorrect?: (categoryId: string, valid: AnswerOverrideValue | null) => void;
 }) {
   const sheet = round.playerAnswers?.[player.playerId] ?? {};
@@ -102,7 +104,11 @@ export function PaperSheet({
                     className="flex items-center gap-0.5 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
                   >
                     <PointsPill score={cat} className={overridden !== undefined ? "ring-2 ring-primary/40" : undefined} />
-                    <ChevronDown className="size-3.5 text-sidebar-fg" aria-hidden />
+                    {correctingCategoryId === c.id ? (
+                      <LoaderCircle className="size-3.5 animate-spin text-primary" aria-hidden />
+                    ) : (
+                      <ChevronDown className="size-3.5 text-sidebar-fg" aria-hidden />
+                    )}
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Portal>
                     <DropdownMenu.Content
@@ -156,6 +162,7 @@ export function PaperSheetGrid({
   me,
   winners,
   canCorrect,
+  correctingKey,
   onCorrect,
 }: {
   round: GameRound;
@@ -164,6 +171,7 @@ export function PaperSheetGrid({
   me: string;
   winners: string[];
   canCorrect: boolean;
+  correctingKey?: string | null;
   onCorrect?: (playerId: string, categoryId: string, valid: AnswerOverrideValue | null) => void;
 }) {
   const ordered = players
@@ -180,6 +188,11 @@ export function PaperSheetGrid({
           isMe={p.playerId === me}
           isWinner={winners.includes(p.playerId)}
           canCorrect={canCorrect}
+          correctingCategoryId={
+            correctingKey?.startsWith(`${p.playerId}:`)
+              ? correctingKey.slice(p.playerId.length + 1)
+              : null
+          }
           onCorrect={(categoryId, valid) => onCorrect?.(p.playerId, categoryId, valid)}
         />
       ))}

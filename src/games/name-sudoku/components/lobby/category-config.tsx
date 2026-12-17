@@ -104,8 +104,8 @@ export function CategoryConfig({ room, isHost }: { room: GameRoom; isHost: boole
               onChange={(e) => setDraft(e.target.value)}
             />
             <Button type="submit" size="md" className="h-11" disabled={!draft.trim() || full} loading={busy}>
-              <Plus className="size-4" aria-hidden />
-              Add
+              {!busy && <Plus className="size-4" aria-hidden />}
+              {busy ? "Adding…" : "Add"}
             </Button>
           </form>
 

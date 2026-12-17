@@ -27,11 +27,13 @@ const tabClass =
 export function RoundResults({
   snapshot,
   round,
+  leaving = false,
   onShowFinal,
   onLeave,
 }: {
   snapshot: RoomSnapshot;
   round: GameRound;
+  leaving?: boolean;
   onShowFinal: () => Promise<string | null> | void;
   onLeave: () => void;
 }) {
@@ -49,6 +51,7 @@ export function RoundResults({
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
   const [openingFinal, setOpeningFinal] = useState(false);
+  const [correctingKey, setCorrectingKey] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   async function next(letter?: string) {
@@ -69,7 +72,11 @@ export function RoundResults({
   }
 
   async function correct(playerId: string, categoryId: string, valid: AnswerOverrideValue | null) {
+    const key = `${playerId}:${categoryId}`;
+    setCorrectingKey(key);
+    setError(null);
     const res = await api.overrideAnswer({ roundId: round.roundId, playerId, categoryId, valid });
+    setCorrectingKey(null);
     if (!res.ok) setError(res.error);
   }
 
@@ -151,6 +158,7 @@ export function RoundResults({
             me={me}
             winners={winners}
             canCorrect
+            correctingKey={correctingKey}
             onCorrect={correct}
           />
         </Tabs.Content>
@@ -172,27 +180,34 @@ export function RoundResults({
       {/* Next step — sticky on phones */}
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-sidebar-border bg-sidebar/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur md:static md:z-auto md:border-0 md:bg-transparent md:p-0 md:backdrop-blur-none">
         <div className="flex items-center gap-3">
-          <Button variant="ghost" onClick={onLeave} className="shrink-0">
-            <LogOut className="size-4" aria-hidden />
-            <span className="hidden min-[400px]:inline">Leave</span>
+          <Button variant="ghost" loading={leaving} onClick={onLeave} className="shrink-0">
+            {!leaving && <LogOut className="size-4" aria-hidden />}
+            <span className="hidden min-[400px]:inline">{leaving ? "Leaving…" : "Leave"}</span>
           </Button>
           <div className="flex-1" />
           {isLast ? (
-            <Button size="lg" loading={openingFinal} onClick={openFinal} className="min-w-0 flex-1 sm:flex-none">
-              <Trophy className="size-5" aria-hidden />
-              See final results
+            <Button
+              size="lg"
+              loading={openingFinal}
+              disabled={leaving}
+              onClick={openFinal}
+              className="min-w-0 flex-1 sm:flex-none"
+            >
+              {!openingFinal && <Trophy className="size-5" aria-hidden />}
+              {openingFinal ? "Opening final results…" : "See final results"}
             </Button>
           ) : room.letterMode === "turn" ? (
             isMyTurnToPick ? (
               <Button
                 size="lg"
                 loading={starting}
+                disabled={leaving}
                 className="min-w-0 flex-1 sm:flex-none"
                 onClick={() => setPickerOpen(true)}
               >
-                <Play className="size-5" aria-hidden />
-                Pick letter for round {nextRoundNumber}
-                <ArrowRight className="size-4" aria-hidden />
+                {!starting && <Play className="size-5" aria-hidden />}
+                {starting ? "Starting…" : `Pick letter for round ${nextRoundNumber}`}
+                {!starting && <ArrowRight className="size-4" aria-hidden />}
               </Button>
             ) : (
               <div className="flex flex-wrap items-center justify-end gap-2">
@@ -201,8 +216,14 @@ export function RoundResults({
                   to pick the letter for round {nextRoundNumber}…
                 </p>
                 {isHost && (
-                  <Button size="sm" variant="outline" loading={starting} onClick={() => setPickerOpen(true)}>
-                    Pick as host
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    loading={starting}
+                    disabled={leaving}
+                    onClick={() => setPickerOpen(true)}
+                  >
+                    {starting ? "Starting…" : "Pick as host"}
                   </Button>
                 )}
               </div>
@@ -211,12 +232,13 @@ export function RoundResults({
             <Button
               size="lg"
               loading={starting}
+              disabled={leaving}
               className="min-w-0 flex-1 sm:flex-none"
               onClick={() => (room.letterMode === "manual" ? setPickerOpen(true) : next())}
             >
-              <Play className="size-5" aria-hidden />
-              Start round {nextRoundNumber}
-              <ArrowRight className="size-4" aria-hidden />
+              {!starting && <Play className="size-5" aria-hidden />}
+              {starting ? "Starting…" : `Start round ${nextRoundNumber}`}
+              {!starting && <ArrowRight className="size-4" aria-hidden />}
             </Button>
           ) : (
             <p className="text-right text-sm text-sidebar-fg">Waiting for the host to start round {nextRoundNumber}…</p>

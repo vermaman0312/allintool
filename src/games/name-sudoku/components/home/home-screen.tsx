@@ -3,7 +3,7 @@
 import { use, useState } from "react";
 import { browser } from "react-dom";
 import Link from "next/link";
-import { ArrowRight, History, LogIn, Plus, RotateCcw } from "lucide-react";
+import { ArrowRight, History, LoaderCircle, LogIn, Plus, RotateCcw } from "lucide-react";
 import { GAME_TITLE } from "../../shared/constants";
 import {
   forgetSession,
@@ -29,6 +29,7 @@ export function NameSudokuHome() {
     const code = getCurrentRoom();
     return code && getSession(code) ? code : null;
   });
+  const [navTarget, setNavTarget] = useState<"create" | "join" | "rejoin" | null>(null);
   const historyCount = getHistory().length;
 
   return (
@@ -47,17 +48,27 @@ export function NameSudokuHome() {
           <div className="mt-7 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
             <Link
               href={`${BASE}/create`}
+              onClick={() => setNavTarget("create")}
               className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-primary px-7 text-base font-medium text-primary-fg shadow-md shadow-primary/25 transition-opacity hover:opacity-90"
             >
-              <Plus className="size-5" aria-hidden />
-              Create New Game
+              {navTarget === "create" ? (
+                <LoaderCircle className="size-5 animate-spin" aria-hidden />
+              ) : (
+                <Plus className="size-5" aria-hidden />
+              )}
+              {navTarget === "create" ? "Opening…" : "Create New Game"}
             </Link>
             <Link
               href={`${BASE}/join`}
+              onClick={() => setNavTarget("join")}
               className="inline-flex h-12 items-center justify-center gap-2 rounded-full border-2 border-primary bg-sidebar/60 px-7 text-base font-medium text-primary transition-colors hover:bg-primary-soft"
             >
-              <LogIn className="size-5" aria-hidden />
-              Join Game
+              {navTarget === "join" ? (
+                <LoaderCircle className="size-5 animate-spin" aria-hidden />
+              ) : (
+                <LogIn className="size-5" aria-hidden />
+              )}
+              {navTarget === "join" ? "Opening…" : "Join Game"}
             </Link>
           </div>
         </div>
@@ -90,10 +101,12 @@ export function NameSudokuHome() {
             </Button>
             <Link
               href={`${BASE}/room?code=${resumeCode}`}
+              onClick={() => setNavTarget("rejoin")}
               className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-full bg-primary px-5 text-sm font-medium text-primary-fg hover:opacity-90 sm:flex-none"
             >
-              Rejoin
-              <ArrowRight className="size-4" aria-hidden />
+              {navTarget === "rejoin" && <LoaderCircle className="size-4 animate-spin" aria-hidden />}
+              {navTarget === "rejoin" ? "Rejoining…" : "Rejoin"}
+              {navTarget !== "rejoin" && <ArrowRight className="size-4" aria-hidden />}
             </Link>
           </div>
         </Card>
