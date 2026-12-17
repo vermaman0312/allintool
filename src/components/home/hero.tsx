@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, FileVideo, Gamepad2 } from "lucide-react";
-import { getGroup, groups, newTools } from "@/lib/nav-data";
+import { appDescription, appName, appSubtitle, getGroup, groups, newTools } from "@/lib/nav-data";
 import { toneStyle } from "@/lib/tones";
 import { Greeting } from "./greeting";
 
@@ -26,6 +26,12 @@ export function Hero() {
         <div className="min-w-0">
           <Greeting />
 
+          <p className="mt-2 inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-primary uppercase">
+            <span>{appName}</span>
+            <span aria-hidden className="text-sidebar-label">·</span>
+            <span className="text-sidebar-fg-strong">{appSubtitle}</span>
+          </p>
+
           {launch && (
             <Link
               href={launch.tool.href}
@@ -48,8 +54,7 @@ export function Hero() {
             </span>
           </h2>
           <p className="mt-4 max-w-xl text-base text-sidebar-fg sm:text-lg">
-            Download, convert and edit video, audio, PDFs and images, create with AI, then take a break
-            with a game. No sign-up needed.
+            {appDescription}
           </p>
 
           <div className="mt-7 flex flex-wrap gap-3">

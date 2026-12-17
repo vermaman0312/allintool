@@ -9,7 +9,7 @@ const POINTS = [
 
 export function WhySection() {
   return (
-    <section aria-label="Why All In Tools">
+    <section aria-label="Why Pryzkit">
       <ul className="grid gap-3 min-[520px]:grid-cols-2 xl:grid-cols-4">
         {POINTS.map((p) => (
           <li key={p.title} className="flex gap-3 rounded-2xl border border-sidebar-border bg-sidebar p-4">

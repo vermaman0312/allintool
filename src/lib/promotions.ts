@@ -69,7 +69,7 @@ export const sponsoredSlots = {
   inline: {
     id: "sponsored:inline",
     kind: "sponsored",
-    title: "Advertise on All In Tools",
+    title: "Advertise on Pryzkit",
     text: "Native ad space between the tools people use most. Reach them right when they need you.",
     cta: "Get in touch",
     href: ADS_CONTACT,

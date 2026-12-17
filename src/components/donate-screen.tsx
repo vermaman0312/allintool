@@ -119,8 +119,8 @@ export function DonateScreen() {
             purchase_units: [
               {
                 description: note.trim()
-                  ? `Support All In Tools — ${note.trim()}`.slice(0, 127)
-                  : "Support All In Tools",
+                  ? `Support Pryzkit — ${note.trim()}`.slice(0, 127)
+                  : "Support Pryzkit",
                 amount: {
                   currency_code: currency,
                   value: validAmount.toFixed(2),

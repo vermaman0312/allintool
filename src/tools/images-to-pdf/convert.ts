@@ -29,8 +29,8 @@ export async function imagesToPdf(
   const { PDFDocument } = await import("pdf-lib");
   const doc = await PDFDocument.create();
   doc.setTitle(options.title);
-  doc.setCreator("All In Tools");
-  doc.setProducer("All In Tools");
+  doc.setCreator("Pryzkit");
+  doc.setProducer("Pryzkit");
 
   const margin = MARGINS[options.margin];
 

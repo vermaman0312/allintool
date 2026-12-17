@@ -180,7 +180,7 @@ export function HelpDialog({
         relayForm.append("name", cleanName);
         relayForm.append("email", cleanEmail);
         relayForm.append("message", cleanMessage);
-        relayForm.append("_subject", `All In Tools Feedback from ${cleanName}`);
+        relayForm.append("_subject", `Pryzkit Feedback from ${cleanName}`);
         relayForm.append("_replyto", cleanEmail);
         relayForm.append("_template", "table");
         relayForm.append("_captcha", "false");

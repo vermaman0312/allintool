@@ -14,7 +14,7 @@
 const FALLBACK_PAYPAL_EMAIL = "";
 const FALLBACK_PAYPAL_ME = "";
 const FALLBACK_PAYPAL_CLIENT_ID = "";
-const FALLBACK_RECIPIENT_NAME = "All In Tools";
+const FALLBACK_RECIPIENT_NAME = "Pryzkit";
 
 export interface PayPalConfig {
   businessEmail: string;
@@ -37,7 +37,7 @@ export function getPayPalConfig(): PayPalConfig {
   const paypalMeHandle = cleanPayPalMeHandle(process.env.NEXT_PUBLIC_PAYPAL_ME ?? FALLBACK_PAYPAL_ME);
   const clientId = (process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID ?? FALLBACK_PAYPAL_CLIENT_ID).trim();
   const recipientName =
-    (process.env.NEXT_PUBLIC_PAYPAL_RECIPIENT_NAME ?? FALLBACK_RECIPIENT_NAME).trim() || "All In Tools";
+    (process.env.NEXT_PUBLIC_PAYPAL_RECIPIENT_NAME ?? FALLBACK_RECIPIENT_NAME).trim() || "Pryzkit";
 
   return {
     businessEmail,
@@ -60,7 +60,7 @@ export function buildPayPalDonateUrl({
   note?: string;
 }): string {
   const cleanAmount = Number.isFinite(amount) && amount > 0 ? amount.toFixed(2) : "5.00";
-  const cleanNote = note?.trim() ? `Support All In Tools — ${note.trim()}` : "Support All In Tools";
+  const cleanNote = note?.trim() ? `Support Pryzkit — ${note.trim()}` : "Support Pryzkit";
   const params = new URLSearchParams({
     business: businessEmail,
     no_recurring: "0",

@@ -508,7 +508,10 @@ export const sections: NavSection[] = [
   },
 ];
 
-export const appName = "All In Tools";
+export const appName = "Pryzkit";
+export const appSubtitle = "All-in-One Suite";
+export const appDescription =
+  "One clean hub splitting into media, utilities, AI, games, and everyday tools — no sign-up needed.";
 
 /** Every group that has tools, in sidebar order. */
 export const groups = sections.flatMap((s) => s.items).filter((i) => i.children?.length);

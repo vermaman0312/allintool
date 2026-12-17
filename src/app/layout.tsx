@@ -16,10 +16,11 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: {
-    template: "%s · All In Tools",
-    default: "All In Tools",
+    template: "%s · Pryzkit",
+    default: "Pryzkit · All-in-One Suite",
   },
-  description: "Video, audio, PDF, image and AI tools, plus games, in one place.",
+  description:
+    "Pryzkit — All-in-One Suite: one clean hub for media, utilities, AI, games, and everyday tools.",
 };
 
 export const viewport: Viewport = {

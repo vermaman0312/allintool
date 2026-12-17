@@ -25,6 +25,7 @@ import { NamePrompt } from "@/components/name-prompt";
 import { SettingsDialog } from "@/components/settings-dialog";
 import {
   appName,
+  appSubtitle,
   findRoute,
   isActivePath,
   sections,
@@ -459,8 +460,14 @@ function SidebarPanel({
           <>
             <ProfileAvatar name={userName} />
             <div className="min-w-0 flex-1">
-              <p className="truncate text-[10px] font-medium tracking-wider text-sidebar-label uppercase">
-                {appName}
+              <p
+                className="truncate text-[10px] font-semibold tracking-wider text-primary uppercase"
+                title={`${appName} · ${appSubtitle}`}
+              >
+                {appName}{" "}
+                <span className="font-medium tracking-normal text-sidebar-label normal-case">
+                  · {appSubtitle}
+                </span>
               </p>
               <div className="flex min-w-0 items-center gap-1">
                 {userName === undefined ? (
@@ -678,7 +685,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 href="/donate"
                 aria-label="Donate"
-                title="Support All In Tools"
+                title={`Support ${appName}`}
                 className="inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/25 bg-primary-soft px-3.5 text-xs font-semibold text-primary transition-colors outline-none hover:bg-primary hover:text-primary-fg focus-visible:ring-2 focus-visible:ring-primary/40 sm:text-sm"
               >
                 <Heart className="size-4 shrink-0" strokeWidth={1.85} aria-hidden />

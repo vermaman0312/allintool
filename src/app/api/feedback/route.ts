@@ -47,11 +47,11 @@ export async function POST(req: Request) {
       })),
     );
 
-    const subject = `All In Tools Feedback from ${name}`;
+    const subject = `Pryzkit Feedback from ${name}`;
     const textBody = `New Feedback Submitted\n\nName: ${name}\nEmail: ${email}\n\nMessage:\n${message}\n`;
     const htmlBody = `
       <div style="font-family: sans-serif; line-height: 1.5; color: #111827;">
-        <h2 style="margin: 0 0 12px;">New Feedback — All In Tools</h2>
+        <h2 style="margin: 0 0 12px;">New Feedback — Pryzkit</h2>
         <p style="margin: 4px 0;"><strong>Name:</strong> ${escapeHtml(name)}</p>
         <p style="margin: 4px 0;"><strong>Email:</strong> ${escapeHtml(email)}</p>
         <hr style="margin: 16px 0; border: none; border-top: 1px solid #e5e7eb;" />
@@ -67,7 +67,7 @@ export async function POST(req: Request) {
       });
 
       await transporter.sendMail({
-        from: `"${name} (All In Tools)" <${gmailUser}>`,
+        from: `"${name} (Pryzkit)" <${gmailUser}>`,
         to: toEmail,
         replyTo: email,
         subject,
@@ -92,7 +92,7 @@ export async function POST(req: Request) {
           Authorization: `Bearer ${resendKey}`,
         },
         body: JSON.stringify({
-          from: process.env.RESEND_FROM_EMAIL || "All In Tools <onboarding@resend.dev>",
+          from: process.env.RESEND_FROM_EMAIL || "Pryzkit <onboarding@resend.dev>",
           to: [toEmail],
           reply_to: email,
           subject,
