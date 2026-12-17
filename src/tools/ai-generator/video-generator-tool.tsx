@@ -236,7 +236,7 @@ export function VideoGeneratorTool() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-8">
+    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 pb-8">
       <ToolHeader
         icon={Video}
         tone="ai"
@@ -246,9 +246,9 @@ export function VideoGeneratorTool() {
 
       <AiProviderBanner />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+      <div className="grid min-w-0 items-start gap-5 md:grid-cols-2 lg:gap-6">
         {/* Left: Scene Prompt & Options */}
-        <Panel className="flex flex-col gap-4">
+        <Panel className="flex min-w-0 flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-xs font-semibold text-sidebar-fg-strong">
             <span>Video Scene Prompt</span>
             <textarea
@@ -270,7 +270,7 @@ export function VideoGeneratorTool() {
                   key={s}
                   type="button"
                   onClick={() => setPrompt(s)}
-                  className="rounded-full border border-sidebar-border bg-sidebar-accent/45 px-3 py-1 text-[11px] text-sidebar-fg transition-colors hover:border-primary hover:text-primary"
+                  className="max-w-full truncate rounded-full border border-sidebar-border bg-sidebar-accent/45 px-3 py-1 text-left text-[11px] text-sidebar-fg transition-colors hover:border-primary hover:text-primary"
                 >
                   {s.slice(0, 42)}…
                 </button>
@@ -356,14 +356,14 @@ export function VideoGeneratorTool() {
               )}
             </div>
             {refFile && (
-              <div className="mt-3 flex items-center gap-3">
+              <div className="mt-3 flex min-w-0 items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- local starting frame preview */}
                 <img
                   src={refFile.preview}
                   alt="Starting frame"
-                  className="size-14 rounded-xl border border-sidebar-border object-cover"
+                  className="size-14 shrink-0 rounded-xl border border-sidebar-border object-cover"
                 />
-                <span className="truncate text-xs font-medium text-sidebar-fg">{refFile.name}</span>
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-fg">{refFile.name}</span>
               </div>
             )}
           </div>
@@ -375,7 +375,7 @@ export function VideoGeneratorTool() {
               loading={busy}
               disabled={!activeKey || !prompt.trim()}
               onClick={() => void handleGenerate()}
-              className="flex-1"
+              className="h-auto min-h-12 w-full min-w-0 flex-1 px-5 py-2.5 text-center leading-tight whitespace-normal"
             >
               {!busy && <Clapperboard className="size-4" aria-hidden />}
               {busy
@@ -413,9 +413,9 @@ export function VideoGeneratorTool() {
         </Panel>
 
         {/* Right: Video Preview & MP4 Download */}
-        <Panel className="flex min-h-[460px] flex-col gap-4">
+        <Panel className="flex min-h-[380px] min-w-0 flex-col gap-4 overflow-hidden md:min-h-[460px]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sidebar-border pb-3">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Film className="size-4 text-primary" aria-hidden />
               <span className="text-sm font-semibold text-sidebar-fg-strong">Video Preview</span>
               {videoResult && (

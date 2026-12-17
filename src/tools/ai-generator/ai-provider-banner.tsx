@@ -58,17 +58,17 @@ export function AiProviderBanner() {
   };
 
   return (
-    <Panel className="flex flex-col gap-3">
+    <Panel className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-2.5">
           <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-primary-soft text-primary">
             <Sparkles className="size-4.5" aria-hidden />
           </span>
-          <div>
-            <p className="text-sm font-semibold text-sidebar-fg-strong">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-sidebar-fg-strong">
               Active AI Engine: {providerName}
             </p>
-            <p className="text-xs text-sidebar-fg">
+            <p className="text-xs leading-snug text-sidebar-fg">
               {activeKey
                 ? "Using your saved API key from browser local storage."
                 : `No ${providerName} API key saved yet — enter it here or in Application Settings.`}
@@ -76,7 +76,7 @@ export function AiProviderBanner() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex max-w-full flex-wrap items-center gap-2">
           <div
             role="group"
             aria-label="Select AI Provider"
@@ -130,9 +130,9 @@ export function AiProviderBanner() {
       {(!activeKey || editingKey) && (
         <form
           onSubmit={handleQuickSave}
-          className="flex flex-wrap items-center gap-2 rounded-2xl border border-sidebar-border bg-sidebar-accent/45 p-3"
+          className="flex flex-col gap-2 rounded-2xl border border-sidebar-border bg-sidebar-accent/45 p-3 sm:flex-row sm:items-center"
         >
-          <div className="relative flex min-w-52 flex-1 items-center">
+          <div className="relative flex w-full min-w-0 flex-1 items-center">
             <input
               type={showKey ? "text" : "password"}
               value={draftKey}

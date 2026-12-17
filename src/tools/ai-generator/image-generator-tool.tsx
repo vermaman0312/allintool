@@ -191,7 +191,7 @@ export function ImageGeneratorTool() {
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 pb-8">
+    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 pb-8">
       <ToolHeader
         icon={ImagePlus}
         tone="ai"
@@ -201,9 +201,9 @@ export function ImageGeneratorTool() {
 
       <AiProviderBanner />
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
+      <div className="grid min-w-0 items-start gap-5 md:grid-cols-2 lg:gap-6">
         {/* Left: Controls */}
-        <Panel className="flex flex-col gap-4">
+        <Panel className="flex min-w-0 flex-col gap-4">
           <label className="flex flex-col gap-1.5 text-xs font-semibold text-sidebar-fg-strong">
             <span>Image Prompt</span>
             <textarea
@@ -225,7 +225,7 @@ export function ImageGeneratorTool() {
                   key={sample}
                   type="button"
                   onClick={() => setPrompt(sample)}
-                  className="rounded-full border border-sidebar-border bg-sidebar-accent/45 px-3 py-1 text-[11px] text-sidebar-fg transition-colors hover:border-primary hover:text-primary"
+                  className="max-w-full truncate rounded-full border border-sidebar-border bg-sidebar-accent/45 px-3 py-1 text-left text-[11px] text-sidebar-fg transition-colors hover:border-primary hover:text-primary"
                 >
                   {sample.slice(0, 42)}…
                 </button>
@@ -311,14 +311,14 @@ export function ImageGeneratorTool() {
               )}
             </div>
             {refFile && (
-              <div className="mt-3 flex items-center gap-3">
+              <div className="mt-3 flex min-w-0 items-center gap-3">
                 {/* eslint-disable-next-line @next/next/no-img-element -- local user-selected data URL preview */}
                 <img
                   src={refFile.preview}
                   alt="Reference preview"
-                  className="size-14 rounded-xl border border-sidebar-border object-cover"
+                  className="size-14 shrink-0 rounded-xl border border-sidebar-border object-cover"
                 />
-                <span className="truncate text-xs font-medium text-sidebar-fg">{refFile.name}</span>
+                <span className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-fg">{refFile.name}</span>
               </div>
             )}
           </div>
@@ -329,6 +329,7 @@ export function ImageGeneratorTool() {
             loading={busy}
             disabled={!activeKey || !prompt.trim()}
             onClick={() => void handleGenerate()}
+            className="h-auto min-h-12 w-full px-5 py-2.5 text-center leading-tight whitespace-normal"
           >
             {!busy && <Wand2 className="size-4" aria-hidden />}
             {busy
@@ -347,9 +348,9 @@ export function ImageGeneratorTool() {
         </Panel>
 
         {/* Right: Image Preview + History */}
-        <Panel className="flex min-h-[460px] flex-col gap-4">
+        <Panel className="flex min-h-[380px] min-w-0 flex-col gap-4 overflow-hidden md:min-h-[460px]">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-sidebar-border pb-3">
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
               <Sparkles className="size-4 text-primary" aria-hidden />
               <span className="text-sm font-semibold text-sidebar-fg-strong">Generated Image</span>
               {activeImage && (
@@ -391,7 +392,7 @@ export function ImageGeneratorTool() {
                 <img
                   src={activeImage.dataUrl}
                   alt={activeImage.prompt}
-                  className="max-h-[420px] w-auto rounded-xl object-contain"
+                  className="max-h-[420px] w-full max-w-full rounded-xl object-contain"
                 />
               </div>
               {activeImage.caption && (
