@@ -1,6 +1,6 @@
 "use client";
 
-import { use, useEffect, useState } from "react";
+import { use, useEffect } from "react";
 import { browser } from "react-dom";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -61,8 +61,6 @@ export function RoomScreen() {
   const connection = useGameStore((s) => s.connection);
   const fatal = useGameStore((s) => s.fatal);
   useVoiceChat(Boolean(snapshot && snapshot.room.roomCode === code && !fatal));
-  // Which finished game's final screen is showing (keyed by its first round).
-  const [finalFor, setFinalFor] = useState<string | null>(null);
 
   async function leave(to = "/games/name-sudoku") {
     leaveVoiceChat();
@@ -118,8 +116,7 @@ export function RoomScreen() {
 
   const { room, me } = snapshot;
   const round = room.rounds.at(-1);
-  const gameKey = room.rounds[0]?.roundId ?? null;
-  const showFinal = room.status === "finished" && finalFor === gameKey;
+  const showFinal = room.status === "finished" && Boolean(room.finalResultsOpen);
 
   let screen: React.ReactNode;
   if (room.status === "lobby" || !round) {
@@ -145,7 +142,10 @@ export function RoomScreen() {
       <RoundResults
         snapshot={snapshot}
         round={round}
-        onShowFinal={() => setFinalFor(gameKey)}
+        onShowFinal={async () => {
+          const res = await api.showFinalResults();
+          return res.ok ? null : res.error;
+        }}
         onLeave={() => leave()}
       />
     );

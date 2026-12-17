@@ -1,6 +1,7 @@
 import { POINTS } from "./constants";
 import type {
   AnswerOverrides,
+  AnswerOverrideValue,
   AnswerSheet,
   AnswerVerdict,
   Category,
@@ -30,22 +31,23 @@ export function startsWithLetter(answer: string, letter: string): boolean {
 export const overrideKey = (playerId: string, categoryId: string) =>
   `${playerId}:${categoryId}`;
 
-/** Automatic check (empty, alphabet), then the host's manual correction. */
+/** Automatic check (empty, alphabet), then any manual correction (valid, 50% duplicate, invalid). */
 export function judgeAnswer(
   answer: string | undefined,
   letter: string,
-  override: boolean | undefined,
-): "empty" | "invalid" | "valid" {
+  override: AnswerOverrideValue | undefined,
+): "empty" | "invalid" | "valid" | "duplicate" {
   if (!answer || normalizeAnswer(answer) === "") return "empty";
   if (override === false) return "invalid";
+  if (override === "duplicate") return "duplicate";
   if (override === true) return "valid";
   return startsWithLetter(answer, letter) ? "valid" : "invalid";
 }
 
 /**
  * Scores one round (spec §7): per category, a valid answer nobody else gave
- * is worth 10, a valid answer shared with any other player is worth 5, and
- * empty or invalid answers are worth 0.
+ * is worth 10, a valid or manually-shared answer shared with any other player
+ * is worth 5, and empty or invalid answers are worth 0.
  */
 export function scoreRound(
   categories: Category[],
@@ -64,18 +66,22 @@ export function scoreRound(
     const judged = participantIds.map((playerId) => {
       const answer = answers[playerId]?.[category.id];
       const result = judgeAnswer(answer, letter, overrides[overrideKey(playerId, category.id)]);
-      return { playerId, result, key: result === "valid" ? normalizeAnswer(answer!) : "" };
+      const countsAsValid = result === "valid" || result === "duplicate";
+      return { playerId, result, key: countsAsValid ? normalizeAnswer(answer!) : "" };
     });
 
     const counts = new Map<string, number>();
     for (const j of judged) {
-      if (j.result === "valid") counts.set(j.key, (counts.get(j.key) ?? 0) + 1);
+      if (j.result === "valid" || j.result === "duplicate") {
+        counts.set(j.key, (counts.get(j.key) ?? 0) + 1);
+      }
     }
 
     judged.forEach((j, i) => {
       let verdict: AnswerVerdict;
       if (j.result === "empty") verdict = "empty";
       else if (j.result === "invalid") verdict = "invalid";
+      else if (j.result === "duplicate") verdict = "duplicate";
       else verdict = (counts.get(j.key) ?? 0) > 1 ? "duplicate" : "unique";
       const points = POINTS[verdict];
       scores[i].categoryScores[category.id] = { points, verdict };

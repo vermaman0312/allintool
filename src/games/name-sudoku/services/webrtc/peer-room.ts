@@ -528,6 +528,13 @@ export class HostPeerServer {
         return { ok: true };
       }
 
+      if (event === EV.showFinalResults) {
+        this.rooms.showFinalResults(room, player);
+        this.broadcastRoom();
+        saveHostRoom(room);
+        return { ok: true };
+      }
+
       if (event === EV.playAgain) {
         this.rooms.playAgain(room, player);
         this.broadcastRoom();
@@ -689,7 +696,7 @@ export class HostPeerServer {
     if (target.socketId === HOST_SOCKET_ID) {
       this.sink.onEvent(EV.rtcSignal, forwarded);
     } else {
-      this.sendToGuest(target.socketId, { kind: "event", event: EV.rtcSignal, payload: forwarded }, 0);
+      this.sendToGuest(target.socketId, { kind: "event", event: EV.rtcSignal, payload: forwarded }, 1);
     }
   }
 
@@ -839,7 +846,7 @@ export class GuestPeerClient {
   }
 
   sendSignal(signal: RtcSignal) {
-    this.sendToHost({ kind: "rtc-signal", signal }, 0);
+    this.sendToHost({ kind: "rtc-signal", signal }, 1);
   }
 
   sendVoiceState(state: VoiceParticipantState) {

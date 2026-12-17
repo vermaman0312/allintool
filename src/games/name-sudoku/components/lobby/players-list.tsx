@@ -27,6 +27,7 @@ export function PlayersList({
   const speakingIds = useGameStore((s) => s.speakingIds);
   const selfJoinedVoice = useVoiceStore((s) => s.joined);
   const selfMuted = useVoiceStore((s) => s.muted || s.deafened);
+  const requestingMic = useVoiceStore((s) => s.requestingMic);
   const isHost = room.hostPlayerId === me;
   const players = [...room.players].sort((a, b) =>
     showScores ? b.totalScore - a.totalScore : a.joinedAt - b.joinedAt,
@@ -95,6 +96,7 @@ export function PlayersList({
                   <Button
                     size="sm"
                     variant={selfMuted ? "danger" : "soft"}
+                    loading={requestingMic}
                     onClick={() => void toggleVoiceMute()}
                     aria-pressed={selfMuted}
                     title={selfMuted ? "Unmute your microphone" : "Mute your microphone"}

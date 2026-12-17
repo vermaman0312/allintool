@@ -12,6 +12,7 @@ export const EV = {
   stopRound: "stop-round",
   overrideAnswer: "override-answer",
   nextRound: "next-round",
+  showFinalResults: "show-final-results",
   playAgain: "play-again",
   // server -> client
   roomState: "room-state",
@@ -81,8 +82,8 @@ export interface OverrideAnswerPayload {
   roundId: string;
   playerId: string;
   categoryId: string;
-  /** true/false = force valid/invalid, null = back to automatic. */
-  valid: boolean | null;
+  /** true/false = force valid/invalid, "duplicate" = 50% (5 pts), null = back to automatic. */
+  valid: boolean | "duplicate" | null;
 }
 
 export interface ReactionMessage {
@@ -123,6 +124,7 @@ export interface ClientToServerEvents {
   "stop-round": (p: SubmitAnswerPayload, ack: AckFn) => void;
   "override-answer": (p: OverrideAnswerPayload, ack: AckFn) => void;
   "next-round": (p: RoundStartPayload, ack: AckFn) => void;
+  "show-final-results": (ack: AckFn) => void;
   "play-again": (ack: AckFn) => void;
   "rtc-signal": (s: RtcSignal) => void;
   "voice-state": (v: VoiceParticipantState) => void;

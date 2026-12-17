@@ -256,6 +256,7 @@ export const api = {
   nextRound: (p: RoundStartPayload) => request(EV.nextRound, p),
   stopRound: (p: SubmitAnswerPayload) => request(EV.stopRound, p),
   overrideAnswer: (p: OverrideAnswerPayload) => request(EV.overrideAnswer, p),
+  showFinalResults: () => request(EV.showFinalResults),
   playAgain: () => request(EV.playAgain),
   setVoiceMute: (p: SetVoiceMutePayload) => request(EV.setVoiceMute, p),
 };

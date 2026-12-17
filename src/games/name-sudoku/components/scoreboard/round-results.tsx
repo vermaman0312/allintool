@@ -6,7 +6,7 @@ import { ArrowRight, Hand, LogOut, Play, Trophy } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { roundWinners } from "../../shared/scoring";
 import { getRoundPicker } from "../../shared/turn";
-import type { GameRound, RoomSnapshot } from "../../shared/types";
+import type { AnswerOverrideValue, GameRound, RoomSnapshot } from "../../shared/types";
 import { api } from "../../services/socket/socket-client";
 import { LetterPickerDialog } from "../game/letter-picker";
 import { ReactionBar } from "../game/overlays";
@@ -32,7 +32,7 @@ export function RoundResults({
 }: {
   snapshot: RoomSnapshot;
   round: GameRound;
-  onShowFinal: () => void;
+  onShowFinal: () => Promise<string | null> | void;
   onLeave: () => void;
 }) {
   const { room, me } = snapshot;
@@ -48,6 +48,7 @@ export function RoundResults({
 
   const [error, setError] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
+  const [openingFinal, setOpeningFinal] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
 
   async function next(letter?: string) {
@@ -59,7 +60,15 @@ export function RoundResults({
     if (!res.ok) setError(res.error);
   }
 
-  async function correct(playerId: string, categoryId: string, valid: boolean | null) {
+  async function openFinal() {
+    setOpeningFinal(true);
+    setError(null);
+    const err = await onShowFinal();
+    setOpeningFinal(false);
+    if (err) setError(err);
+  }
+
+  async function correct(playerId: string, categoryId: string, valid: AnswerOverrideValue | null) {
     const res = await api.overrideAnswer({ roundId: round.roundId, playerId, categoryId, valid });
     if (!res.ok) setError(res.error);
   }
@@ -169,7 +178,7 @@ export function RoundResults({
           </Button>
           <div className="flex-1" />
           {isLast ? (
-            <Button size="lg" onClick={onShowFinal} className="min-w-0 flex-1 sm:flex-none">
+            <Button size="lg" loading={openingFinal} onClick={openFinal} className="min-w-0 flex-1 sm:flex-none">
               <Trophy className="size-5" aria-hidden />
               See final results
             </Button>

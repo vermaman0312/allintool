@@ -89,6 +89,7 @@ export class RoomManager {
       letterMode,
       players: new Map([[host.playerId, host]]),
       status: "lobby",
+      finalResultsOpen: false,
       rounds: [],
       createdAt: now,
       emptySince: null,
@@ -205,6 +206,7 @@ export class RoomManager {
     if (room.status !== "lobby") throw new GameError("The game has already started.");
     if (room.categories.length === 0) throw new GameError("Add at least one category.");
     room.status = "playing";
+    room.finalResultsOpen = false;
     return this.startRound(room, raw);
   }
 
@@ -308,10 +310,17 @@ export class RoomManager {
     }
     const key = overrideKey(p.playerId, p.categoryId);
     if (p.valid === null) delete round.overrides[key];
-    else if (typeof p.valid === "boolean") round.overrides[key] = p.valid;
+    else if (typeof p.valid === "boolean" || p.valid === "duplicate") round.overrides[key] = p.valid;
     else throw new GameError("Invalid correction.");
     this.score(room, round);
     return round;
+  }
+
+  /** Anyone still in the finished game can open final results for all players. */
+  showFinalResults(room: ServerRoom, player: ServerPlayer) {
+    if (player.connectionStatus === "left") throw new GameError("You're no longer in this game.");
+    if (room.status !== "finished") throw new GameError("The game hasn't finished yet.");
+    room.finalResultsOpen = true;
   }
 
   /** Host restarts with the same room, players and settings. */
@@ -325,6 +334,7 @@ export class RoomManager {
     room.rounds = [];
     room.currentRound = 0;
     room.status = "lobby";
+    room.finalResultsOpen = false;
   }
 
   /* ---------------------------------------------------------------- */
@@ -350,6 +360,7 @@ export class RoomManager {
       categories: room.categories,
       letterMode: room.letterMode,
       status: room.status,
+      finalResultsOpen: Boolean(room.finalResultsOpen),
       createdAt: room.createdAt,
       players: [...room.players.values()].map((p) => ({
         playerId: p.playerId,

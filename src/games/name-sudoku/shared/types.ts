@@ -37,8 +37,10 @@ export interface RoundScore {
   totalScore: number;
 }
 
-/** overrides[`${playerId}:${categoryId}`] = host's manual verdict */
-export type AnswerOverrides = Record<string, boolean>;
+export type AnswerOverrideValue = boolean | "duplicate";
+
+/** overrides[`${playerId}:${categoryId}`] = manual verdict override */
+export type AnswerOverrides = Record<string, AnswerOverrideValue>;
 
 export interface GameRound {
   roundId: string;
@@ -68,6 +70,7 @@ export interface GameRoom {
   letterMode: LetterMode;
   players: Player[];
   status: RoomStatus;
+  finalResultsOpen?: boolean;
   rounds: GameRound[];
   createdAt: number;
 }

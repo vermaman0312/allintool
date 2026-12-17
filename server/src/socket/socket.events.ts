@@ -229,6 +229,15 @@ export function registerSocketEvents(io: GameServer, rooms: RoomManager, config:
     );
 
     socket.on(
+      EV.showFinalResults,
+      handle(() => {
+        const { room, player } = member();
+        rooms.showFinalResults(room, player);
+        broadcastRoom(room);
+      }),
+    );
+
+    socket.on(
       EV.playAgain,
       handle(() => {
         const { room, player } = member();

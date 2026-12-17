@@ -1,10 +1,10 @@
 "use client";
 
 import { DropdownMenu } from "radix-ui";
-import { Check, ChevronDown, Crown, RotateCcw, X } from "lucide-react";
+import { Check, ChevronDown, Crown, Percent, RotateCcw, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { overrideKey } from "../../shared/scoring";
-import type { AnswerVerdict, Category, CategoryScore, GameRound, Player } from "../../shared/types";
+import type { AnswerOverrideValue, AnswerVerdict, Category, CategoryScore, GameRound, Player } from "../../shared/types";
 import { PlayerAvatar } from "../common/ui";
 
 export const verdictLabel: Record<AnswerVerdict, string> = {
@@ -49,7 +49,7 @@ export function PaperSheet({
   isMe: boolean;
   isWinner: boolean;
   canCorrect: boolean;
-  onCorrect?: (categoryId: string, valid: boolean | null) => void;
+  onCorrect?: (categoryId: string, valid: AnswerOverrideValue | null) => void;
 }) {
   const sheet = round.playerAnswers?.[player.playerId] ?? {};
   const score = round.playerScores?.find((s) => s.playerId === player.playerId);
@@ -117,6 +117,7 @@ export function PaperSheet({
                       {(
                         [
                           { valid: true, label: "Count as valid", icon: Check },
+                          { valid: "duplicate", label: "50/50 split (5)", icon: Percent },
                           { valid: false, label: "Mark as invalid (0)", icon: X },
                           { valid: null, label: "Use automatic check", icon: RotateCcw },
                         ] as const
@@ -163,7 +164,7 @@ export function PaperSheetGrid({
   me: string;
   winners: string[];
   canCorrect: boolean;
-  onCorrect?: (playerId: string, categoryId: string, valid: boolean | null) => void;
+  onCorrect?: (playerId: string, categoryId: string, valid: AnswerOverrideValue | null) => void;
 }) {
   const ordered = players
     .filter((p) => round.participantIds.includes(p.playerId))

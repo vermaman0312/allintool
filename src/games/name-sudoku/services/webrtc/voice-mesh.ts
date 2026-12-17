@@ -17,6 +17,9 @@ interface PeerAudioEntry {
 const SPEAK_THRESHOLD = 7;
 const VAD_INTERVAL_MS = 140;
 
+const isPlayAutoplayError = (err: unknown): boolean =>
+  err instanceof Error && (err.name === "NotAllowedError" || err.name === "AbortError");
+
 /**
  * Full-room WebRTC audio mesh for voice chat.
  * Uses the game's existing signaling channel (EV.rtcSignal) and Perfect
@@ -36,19 +39,36 @@ export class VoiceMesh {
   private muted = false;
   private deafened = false;
   private closed = false;
+  private playbackBlocked = false;
+  private gestureUnlockCleanup: (() => void) | null = null;
 
   constructor(
     private selfId: string,
     private iceServers: RTCIceServer[],
     private sendSignal: (signal: RtcSignal) => void,
     private onSpeakingChange: (speakingIds: string[]) => void,
+    private onPlaybackBlockedChange?: (blocked: boolean) => void,
   ) {
     this.startVad();
   }
 
-  /** Pre-warms AudioContext synchronously inside a user click gesture. */
+  /** Pre-warms AudioContext and resumes any blocked <audio> playback inside a user click. */
   warmAudio() {
     this.ensureAudioContext();
+    void this.resumePlayback();
+  }
+
+  /** Retries play() on all remote <audio> elements (must be called on user gesture if blocked). */
+  async resumePlayback(): Promise<boolean> {
+    this.ensureAudioContext();
+    let anyBlocked = false;
+    for (const entry of this.peers.values()) {
+      if (!entry.audioEl || !entry.remoteStream) continue;
+      const ok = await this.playAudioElement(entry.audioEl);
+      if (!ok) anyBlocked = true;
+    }
+    this.setPlaybackBlocked(anyBlocked);
+    return !anyBlocked;
   }
 
   /** Attaches (or replaces) the local microphone stream across all peers. */
@@ -60,17 +80,35 @@ export class VoiceMesh {
 
     const track = stream?.getAudioTracks()[0] ?? null;
     for (const [peerId, entry] of this.peers) {
-      const sender = entry.pc.getSenders().find((s) => s.track?.kind === "audio" || s.track === null);
-      if (track) {
+      const audioTransceiver = entry.pc
+        .getTransceivers()
+        .find((t) => t.sender.track?.kind === "audio" || t.receiver.track?.kind === "audio");
+      const sender =
+        audioTransceiver?.sender ??
+        entry.pc.getSenders().find((s) => s.track?.kind === "audio" || s.track === null);
+
+      if (track && stream) {
         if (sender) {
           await sender.replaceTrack(track).catch(() => {});
-          const transceiver = entry.pc.getTransceivers().find((t) => t.sender === sender);
-          if (transceiver && transceiver.direction !== "sendrecv") {
-            transceiver.direction = "sendrecv";
-            if (entry.canNegotiate) await this.negotiate(peerId, entry);
+          try {
+            sender.setStreams?.(stream);
+          } catch {
+            // setStreams optional across browsers
+          }
+          if (audioTransceiver && audioTransceiver.direction !== "sendrecv") {
+            audioTransceiver.direction = "sendrecv";
+          }
+          // In Firefox/Safari a trackless transceiver starts as recvonly/inactive; renegotiate
+          // so the remote peer expects incoming audio once a real mic track is attached.
+          const currentDir = audioTransceiver?.currentDirection;
+          const needsOffer =
+            !audioTransceiver || (currentDir !== "sendrecv" && currentDir !== "sendonly");
+          if (needsOffer && (entry.canNegotiate || entry.pc.currentRemoteDescription)) {
+            entry.canNegotiate = true;
+            await this.negotiate(peerId, entry);
           }
         } else {
-          entry.pc.addTrack(track, stream!);
+          entry.pc.addTrack(track, stream);
         }
       } else if (sender) {
         await sender.replaceTrack(null).catch(() => {});
@@ -156,6 +194,9 @@ export class VoiceMesh {
       clearInterval(this.vadTimer);
       this.vadTimer = null;
     }
+    this.gestureUnlockCleanup?.();
+    this.gestureUnlockCleanup = null;
+    this.setPlaybackBlocked(false);
     for (const t of this.retryTimers.values()) clearTimeout(t);
     this.retryTimers.clear();
     for (const id of [...this.peers.keys()]) this.drop(id);
@@ -225,6 +266,19 @@ export class VoiceMesh {
       const stream = e.streams[0] ?? new MediaStream([e.track]);
       entry.remoteStream = stream;
       this.attachRemoteAudio(peerId, entry, stream);
+      e.track.onunmute = () => {
+        if (entry.audioEl) {
+          void this.playAudioElement(entry.audioEl).then((ok) => {
+            if (!ok) this.setPlaybackBlocked(true);
+          });
+        }
+      };
+    };
+
+    pc.onsignalingstatechange = () => {
+      if (pc.signalingState === "stable" && pc.currentRemoteDescription) {
+        entry.canNegotiate = true;
+      }
     };
 
     pc.onconnectionstatechange = () => {
@@ -269,7 +323,9 @@ export class VoiceMesh {
       entry.audioEl = audio;
     }
     entry.audioEl.srcObject = stream;
-    void entry.audioEl.play().catch(() => {});
+    void this.playAudioElement(entry.audioEl).then((ok) => {
+      if (!ok) this.setPlaybackBlocked(true);
+    });
 
     // Attach analyser for remote speaking indicator.
     const ctx = this.ensureAudioContext();
@@ -310,6 +366,38 @@ export class VoiceMesh {
       this.localSamples = new Uint8Array(analyser.frequencyBinCount);
     } catch {
       // ignore
+    }
+  }
+
+  private async playAudioElement(audio: HTMLAudioElement): Promise<boolean> {
+    try {
+      await audio.play();
+      return true;
+    } catch (err) {
+      if (isPlayAutoplayError(err)) return false;
+      return true;
+    }
+  }
+
+  private setPlaybackBlocked(blocked: boolean) {
+    if (this.playbackBlocked === blocked) return;
+    this.playbackBlocked = blocked;
+    this.onPlaybackBlockedChange?.(blocked);
+    if (blocked && !this.gestureUnlockCleanup && typeof document !== "undefined") {
+      const unlock = () => {
+        this.gestureUnlockCleanup?.();
+        this.gestureUnlockCleanup = null;
+        void this.resumePlayback();
+      };
+      document.addEventListener("pointerdown", unlock, { passive: true, once: true });
+      document.addEventListener("keydown", unlock, { passive: true, once: true });
+      this.gestureUnlockCleanup = () => {
+        document.removeEventListener("pointerdown", unlock);
+        document.removeEventListener("keydown", unlock);
+      };
+    } else if (!blocked && this.gestureUnlockCleanup) {
+      this.gestureUnlockCleanup();
+      this.gestureUnlockCleanup = null;
     }
   }
 

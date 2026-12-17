@@ -299,6 +299,50 @@ describe("rounds, privacy, STOP and scoring", () => {
     await settle();
     assert.equal(currentRound(atal).alphabet, "D");
   });
+
+  test("50% override gives 5 pts and show-final-results syncs all players", async () => {
+    const aman = await host({ totalRounds: 1, letterMode: "manual" });
+    const atal = await player(aman.session.roomCode, "Atal");
+    await settle();
+
+    assert.ok((await aman.call("start-game", { letter: "M" })).ok);
+    await settle();
+
+    const roundId = currentRound(aman).roundId;
+    const movie = catIds(aman)[1];
+    await aman.call("submit-answer", { roundId, answers: sheet(aman, ["Monkey", "Man", "Mango", "Mumbai"]) });
+    assert.ok((await atal.call("stop-round", { roundId, answers: sheet(atal, ["Moose", "Mann", "Melon", "Madrid"]) })).ok);
+    await settle();
+
+    // Initially different spellings ("Man" vs "Mann") score 10 each -> 40 total each.
+    assert.equal(currentRound(aman).playerScores!.find((s) => s.playerId === aman.session.playerId)!.totalScore, 40);
+    assert.equal(currentRound(aman).playerScores!.find((s) => s.playerId === atal.session.playerId)!.totalScore, 40);
+
+    // Mark both as 50/50 ("duplicate") -> Movie drops from 10 to 5 points each (total 35).
+    assert.ok((await atal.call("override-answer", { roundId, playerId: aman.session.playerId, categoryId: movie, valid: "duplicate" })).ok);
+    assert.ok((await aman.call("override-answer", { roundId, playerId: atal.session.playerId, categoryId: movie, valid: "duplicate" })).ok);
+    await settle();
+
+    const sAman = currentRound(aman).playerScores!.find((s) => s.playerId === aman.session.playerId)!;
+    const sAtal = currentRound(aman).playerScores!.find((s) => s.playerId === atal.session.playerId)!;
+    assert.equal(sAman.categoryScores[movie].verdict, "duplicate");
+    assert.equal(sAman.categoryScores[movie].points, 5);
+    assert.equal(sAman.totalScore, 35);
+    assert.equal(sAtal.categoryScores[movie].verdict, "duplicate");
+    assert.equal(sAtal.categoryScores[movie].points, 5);
+    assert.equal(sAtal.totalScore, 35);
+
+    // Any player clicking "See final results" moves every player's room snapshot to finalResultsOpen.
+    assert.equal(aman.snap().room.finalResultsOpen, false);
+    assert.ok((await atal.call("show-final-results")).ok);
+    await settle();
+    assert.equal(aman.snap().room.finalResultsOpen, true);
+    assert.equal(atal.snap().room.finalResultsOpen, true);
+
+    assert.ok((await aman.call("play-again")).ok);
+    await settle();
+    assert.equal(aman.snap().room.finalResultsOpen, false);
+  });
 });
 
 describe("disconnects and reconnects", () => {

@@ -50,6 +50,7 @@ export interface ServerRoom {
   letterMode: LetterMode;
   players: Map<string, ServerPlayer>;
   status: RoomStatus;
+  finalResultsOpen?: boolean;
   rounds: ServerRound[];
   createdAt: number;
   /** When the last connected player left; used to clean up idle rooms. */
@@ -79,6 +80,7 @@ export function serializeRoom(room: ServerRoom): SerializedRoom {
 export function deserializeRoom(raw: SerializedRoom): ServerRoom {
   return {
     ...raw,
+    finalResultsOpen: Boolean(raw.finalResultsOpen),
     players: new Map(raw.players),
     rounds: raw.rounds.map((r) => ({
       ...r,
