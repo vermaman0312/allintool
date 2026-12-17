@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { HelpDialog } from "@/components/help-dialog";
 import { NamePrompt } from "@/components/name-prompt";
 import {
   appName,
@@ -364,15 +365,18 @@ function FooterButton({
   icon: Icon,
   collapsed,
   className,
+  onClick,
 }: {
   label: string;
   icon: LucideIcon;
   collapsed: boolean;
   className: string;
+  onClick?: () => void;
 }) {
   const button = (
     <button
       type="button"
+      onClick={onClick}
       aria-label={collapsed ? label : undefined}
       className={cn(rowBase, collapsed ? rowCollapsed : rowExpanded, className)}
     >
@@ -405,12 +409,14 @@ function SidebarPanel({
   setGroupOpen,
   userName,
   onEditName,
+  onOpenHelp,
 }: NavProps & {
   isGroupOpen: (item: NavItem) => boolean;
   setGroupOpen: (id: string, open: boolean) => void;
   /** `undefined` while the saved name hasn't been read yet. */
   userName: string | undefined;
   onEditName: () => void;
+  onOpenHelp: () => void;
 }) {
   const { scrollRef, contentRef, style: fadeStyle } = useScrollFade();
 
@@ -526,6 +532,7 @@ function SidebarPanel({
           label="Help"
           icon={CircleQuestionMark}
           collapsed={collapsed}
+          onClick={onOpenHelp}
           className="text-sidebar-fg hover:bg-sidebar-accent hover:text-sidebar-fg-strong"
         />
       </div>
@@ -561,9 +568,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Asked for on the first visit (when nothing is saved), or on "Edit name".
   const userName = useUserName();
   const [editingName, setEditingName] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const editName = () => {
     setMobileOpen(false);
     setEditingName(true);
+  };
+  const openHelp = () => {
+    setMobileOpen(false);
+    setHelpOpen(true);
   };
 
   return (
@@ -583,6 +595,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             setGroupOpen={setGroupOpen}
             userName={userName}
             onEditName={editName}
+            onOpenHelp={openHelp}
           />
           <button
             type="button"
@@ -613,6 +626,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 setGroupOpen={setGroupOpen}
                 userName={userName}
                 onEditName={editName}
+                onOpenHelp={openHelp}
               />
               <Dialog.Close
                 aria-label="Close menu"
@@ -658,6 +672,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       <NamePrompt name={userName} editing={editingName} onClose={() => setEditingName(false)} />
+      <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
     </Tooltip.Provider>
   );
 }
