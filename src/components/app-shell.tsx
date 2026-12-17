@@ -203,7 +203,7 @@ function GroupItem({
             align="start"
             sideOffset={12}
             collisionPadding={12}
-            className="z-50 min-w-48 rounded-xl border border-sidebar-border bg-sidebar p-2 font-sans shadow-xl animate-in fade-in-0 slide-in-from-left-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
+            className="scrollbar-themed z-50 max-h-[80vh] min-w-52 overflow-y-auto rounded-xl border border-sidebar-border bg-sidebar p-2 font-sans shadow-xl animate-in fade-in-0 slide-in-from-left-2 data-[state=closed]:animate-out data-[state=closed]:fade-out-0"
           >
             <DropdownMenu.Label className="px-3 pt-1 pb-2 text-[10px] font-medium tracking-wider text-sidebar-label uppercase">
               {item.label}

@@ -24,4 +24,5 @@ export const toneGradient: Record<Tone, string> = {
   calculator: "from-[#2563eb] to-[#1e3a8a]",
   convertor: "from-[#0d9488] to-[#134e4a]",
   generator: "from-[#d97706] to-[#78350f]",
+  management: "from-[#4f46e5] to-[#1e1b4b]",
 };

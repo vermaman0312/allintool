@@ -56,6 +56,7 @@
   --tone-calculator: #2563eb;
   --tone-convertor: #0d9488;
   --tone-generator: #d97706;
+  --tone-management: #4f46e5;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -103,6 +104,7 @@
     --tone-calculator: #60a5fa;
     --tone-convertor: #2dd4bf;
     --tone-generator: #fbbf24;
+    --tone-management: #818cf8;
   }
 }
 
@@ -150,6 +152,7 @@
   --tone-calculator: #60a5fa;
   --tone-convertor: #2dd4bf;
   --tone-generator: #fbbf24;
+  --tone-management: #818cf8;
 }
 
 @theme inline {

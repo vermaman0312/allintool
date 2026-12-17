@@ -20,10 +20,14 @@ export function ToolsSection() {
         id="tools-title"
         eyebrow="Toolbox"
         title="Pick a tool and get going"
-        text="Everything for video, audio, PDFs and images, ready in your browser."
+        text="Everything for video, audio, PDFs, images, utilities and life management, ready in your browser."
       />
 
       <CategoryNav />
+
+      <div className="mb-4">
+        <AdSlot ad={sponsoredSlots.managementSpotlight} />
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         {mediaGroups.map((group, i) => (
@@ -66,12 +70,16 @@ function CategoryNav() {
 
 function GroupCard({ group }: { group: NavItem }) {
   const tools = group.children ?? [];
+  const wide = tools.length > 8;
+
   return (
     <article
       id={group.id}
       aria-labelledby={`${group.id}-title`}
       style={toneStyle(group.tone)}
-      className="relative flex scroll-mt-6 flex-col overflow-hidden rounded-3xl border border-sidebar-border bg-sidebar p-4 transition-shadow hover:shadow-xl hover:shadow-(--tone)/10 sm:p-5"
+      className={`relative flex scroll-mt-6 flex-col overflow-hidden rounded-3xl border border-sidebar-border bg-sidebar p-4 transition-shadow hover:shadow-xl hover:shadow-(--tone)/10 sm:p-5 ${
+        wide ? "lg:col-span-2" : ""
+      }`}
     >
       <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-linear-to-r from-(--tone) to-transparent" />
       <div aria-hidden className="absolute -top-16 -right-16 size-40 rounded-full bg-(--tone)/8 blur-2xl" />
@@ -91,7 +99,7 @@ function GroupCard({ group }: { group: NavItem }) {
         </span>
       </header>
 
-      <ul className="relative -mx-1 flex flex-col gap-0.5">
+      <ul className={`relative -mx-1 ${wide ? "grid gap-x-4 gap-y-0.5 sm:grid-cols-2" : "flex flex-col gap-0.5"}`}>
         {tools.map((tool) => (
           <li key={tool.href}>
             <Link
