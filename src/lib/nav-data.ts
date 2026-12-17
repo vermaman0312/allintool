@@ -27,6 +27,7 @@ import {
   Globe,
   Grid3x3,
   Headphones,
+  Heart,
   House,
   Image,
   ImageDown,
@@ -531,6 +532,7 @@ export function isActivePath(pathname: string, href: string): boolean {
 /** Looks up the nav entry for a pathname (used for page titles). */
 export function findRoute(pathname: string): RouteInfo {
   if (pathname === "/") return { label: "Home", icon: House };
+  if (pathname === "/donate") return { label: "Donate", icon: Heart };
   for (const section of sections) {
     for (const item of section.items) {
       if (item.href && isActivePath(pathname, item.href)) return { label: item.label, icon: item.icon };

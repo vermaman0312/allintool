@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleQuestionMark,
+  Heart,
   Menu,
   Pencil,
   UserRound,
@@ -655,7 +656,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
               <h1 className="truncate text-base font-semibold sm:text-lg">{current.label}</h1>
             </div>
-            <ThemeToggle />
+            <div className="flex shrink-0 items-center gap-2">
+              <Link
+                href="/donate"
+                aria-label="Donate"
+                title="Support All In Tools"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border border-primary/25 bg-primary-soft px-3.5 text-xs font-semibold text-primary transition-colors outline-none hover:bg-primary hover:text-primary-fg focus-visible:ring-2 focus-visible:ring-primary/40 sm:text-sm"
+              >
+                <Heart className="size-4 shrink-0" strokeWidth={1.85} aria-hidden />
+                <span className="hidden min-[380px]:inline">Donate</span>
+              </Link>
+              <ThemeToggle />
+            </div>
           </header>
 
           <main className="scrollbar-themed min-h-0 flex-1 overflow-y-auto p-4 sm:p-6">
