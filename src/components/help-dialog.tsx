@@ -25,7 +25,6 @@ import { appName } from "@/lib/nav-data";
 import { formatBytes } from "@/tools/shared/files";
 import { cn } from "@/lib/utils";
 
-const FEEDBACK_EMAIL = "verma.kittu500@gmail.com";
 const MAX_FILES = 5;
 const MAX_TOTAL_BYTES = 10 * 1024 * 1024;
 
@@ -167,7 +166,7 @@ export function HelpDialog({
       } | null;
 
       if (apiRes.ok && apiJson?.ok) {
-        setSentNotice(`Thank you! Your feedback has been sent to ${FEEDBACK_EMAIL}.`);
+        setSentNotice("Thank you! Your feedback has been sent.");
         setFbName("");
         setFbEmail("");
         setFbMessage("");
@@ -175,8 +174,8 @@ export function HelpDialog({
         return;
       }
 
-      if (apiJson?.useFormSubmit) {
-        const targetEmail = apiJson.toEmail || FEEDBACK_EMAIL;
+      if (apiJson?.useFormSubmit && apiJson.toEmail) {
+        const targetEmail = apiJson.toEmail;
         const relayForm = new FormData();
         relayForm.append("name", cleanName);
         relayForm.append("email", cleanEmail);
@@ -201,11 +200,11 @@ export function HelpDialog({
 
         if (!fsRes.ok || (fsJson?.success !== true && fsJson?.success !== "true")) {
           throw new Error(
-            fsJson?.message || `Could not deliver feedback to ${targetEmail}. Please try again.`,
+            fsJson?.message || "Could not deliver feedback. Please try again.",
           );
         }
 
-        setSentNotice(`Thank you! Your feedback has been sent to ${targetEmail}.`);
+        setSentNotice("Thank you! Your feedback has been sent.");
         setFbName("");
         setFbEmail("");
         setFbMessage("");
@@ -273,7 +272,7 @@ export function HelpDialog({
                   </Dialog.Title>
                   <Dialog.Description className="truncate text-xs text-sidebar-fg sm:text-sm">
                     {view === "feedback"
-                      ? `Messages & optional attachments are delivered straight to ${FEEDBACK_EMAIL}`
+                      ? "Share feedback, ideas, or bug reports with optional attachments"
                       : `${appName} · 100% no login, no database tracking, privacy-first workspace`}
                   </Dialog.Description>
                 </div>
@@ -298,9 +297,6 @@ export function HelpDialog({
                     <h2 className="text-base font-semibold text-sidebar-fg-strong sm:text-lg">
                       Share Feedback, Ideas or Bug Reports
                     </h2>
-                    <p className="mt-1 text-xs text-sidebar-fg sm:text-sm">
-                      Send your message directly to <span className="font-medium text-primary">{FEEDBACK_EMAIL}</span>.
-                    </p>
                   </div>
 
                   <div className="grid gap-4 sm:grid-cols-2">
