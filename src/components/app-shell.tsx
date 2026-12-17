@@ -13,6 +13,7 @@ import {
   Heart,
   Menu,
   Pencil,
+  Settings,
   UserRound,
   X,
   type LucideIcon,
@@ -21,6 +22,7 @@ import { cn } from "@/lib/utils";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { HelpDialog } from "@/components/help-dialog";
 import { NamePrompt } from "@/components/name-prompt";
+import { SettingsDialog } from "@/components/settings-dialog";
 import {
   appName,
   findRoute,
@@ -411,6 +413,7 @@ function SidebarPanel({
   userName,
   onEditName,
   onOpenHelp,
+  onOpenSettings,
 }: NavProps & {
   isGroupOpen: (item: NavItem) => boolean;
   setGroupOpen: (id: string, open: boolean) => void;
@@ -418,6 +421,7 @@ function SidebarPanel({
   userName: string | undefined;
   onEditName: () => void;
   onOpenHelp: () => void;
+  onOpenSettings: () => void;
 }) {
   const { scrollRef, contentRef, style: fadeStyle } = useScrollFade();
 
@@ -536,6 +540,13 @@ function SidebarPanel({
           onClick={onOpenHelp}
           className="text-sidebar-fg hover:bg-sidebar-accent hover:text-sidebar-fg-strong"
         />
+        <FooterButton
+          label="Application Settings"
+          icon={Settings}
+          collapsed={collapsed}
+          onClick={onOpenSettings}
+          className="text-sidebar-fg hover:bg-sidebar-accent hover:text-sidebar-fg-strong"
+        />
       </div>
     </div>
   );
@@ -570,6 +581,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const userName = useUserName();
   const [editingName, setEditingName] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const editName = () => {
     setMobileOpen(false);
     setEditingName(true);
@@ -577,6 +589,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const openHelp = () => {
     setMobileOpen(false);
     setHelpOpen(true);
+  };
+  const openSettings = () => {
+    setMobileOpen(false);
+    setSettingsOpen(true);
   };
 
   return (
@@ -597,6 +613,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             userName={userName}
             onEditName={editName}
             onOpenHelp={openHelp}
+            onOpenSettings={openSettings}
           />
           <button
             type="button"
@@ -628,6 +645,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 userName={userName}
                 onEditName={editName}
                 onOpenHelp={openHelp}
+                onOpenSettings={openSettings}
               />
               <Dialog.Close
                 aria-label="Close menu"
@@ -685,6 +703,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <NamePrompt name={userName} editing={editingName} onClose={() => setEditingName(false)} />
       <HelpDialog open={helpOpen} onOpenChange={setHelpOpen} />
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        userName={userName}
+        sidebarChoice={collapsedChoice}
+        onSidebarChoiceChange={setCollapsedChoice}
+      />
     </Tooltip.Provider>
   );
 }

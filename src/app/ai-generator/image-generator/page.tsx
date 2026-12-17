@@ -1,8 +1,12 @@
 import type { Metadata } from "next";
-import { ToolPage } from "@/components/tool-page";
+import { ImageGeneratorTool } from "@/tools/ai-generator/image-generator-tool";
 
-export const metadata: Metadata = { title: "Image Generator" };
+export const metadata: Metadata = {
+  title: "Image Generator",
+  description:
+    "Create AI artwork and restyle images using your configured Google Gemini or OpenAI API key.",
+};
 
 export default function Page() {
-  return <ToolPage href="/ai-generator/image-generator" />;
+  return <ImageGeneratorTool />;
 }

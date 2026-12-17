@@ -6,7 +6,7 @@ import { Check, Monitor, Moon, Sun, type LucideIcon } from "lucide-react";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
-type ThemeChoice = "light" | "dark" | "system";
+export type ThemeChoice = "light" | "dark" | "system";
 
 const options: { value: ThemeChoice; label: string; icon: LucideIcon }[] = [
   { value: "light", label: "Light", icon: Sun },
@@ -25,7 +25,7 @@ function readChoice(): ThemeChoice {
   }
 }
 
-function writeChoice(choice: ThemeChoice) {
+export function writeThemeChoice(choice: ThemeChoice) {
   try {
     if (choice === "system") localStorage.removeItem(THEME_STORAGE_KEY);
     else localStorage.setItem(THEME_STORAGE_KEY, choice);
@@ -43,7 +43,7 @@ function subscribe(onChange: () => void) {
   // Keeps other open tabs in sync.
   const onStorage = (e: StorageEvent) => {
     if (e.key !== THEME_STORAGE_KEY) return;
-    writeChoice(readChoice());
+    writeThemeChoice(readChoice());
   };
   window.addEventListener("storage", onStorage);
   return () => {
@@ -52,8 +52,12 @@ function subscribe(onChange: () => void) {
   };
 }
 
+export function useThemeChoice(): ThemeChoice {
+  return useSyncExternalStore(subscribe, readChoice, () => "system" as const);
+}
+
 export function ThemeToggle({ className }: { className?: string }) {
-  const choice = useSyncExternalStore(subscribe, readChoice, () => "system" as const);
+  const choice = useThemeChoice();
   const Current = options.find((o) => o.value === choice)?.icon ?? Monitor;
 
   return (
@@ -76,7 +80,7 @@ export function ThemeToggle({ className }: { className?: string }) {
         >
           <DropdownMenu.RadioGroup
             value={choice}
-            onValueChange={(v) => writeChoice(v as ThemeChoice)}
+            onValueChange={(v) => writeThemeChoice(v as ThemeChoice)}
           >
             {options.map(({ value, label, icon: Icon }) => (
               <DropdownMenu.RadioItem
