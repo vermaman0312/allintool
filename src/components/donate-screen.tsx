@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -11,6 +12,7 @@ import {
   Heart,
   Info,
   Lock,
+  QrCode,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -402,45 +404,68 @@ export function DonateScreen() {
           )}
         </section>
 
-        {/* Right: Trust & Transparency */}
-        <aside className="flex flex-col gap-4 rounded-3xl border border-sidebar-border bg-sidebar p-5 sm:p-6">
-          <div className="flex items-center gap-2.5">
-            <span className="flex size-9 items-center justify-center rounded-xl bg-primary-soft text-primary">
-              <Sparkles className="size-4.5" aria-hidden />
-            </span>
-            <h3 className="text-base font-semibold text-sidebar-fg-strong">Why support {config.recipientName}?</h3>
+        {/* Right: PayPal QR Code & Transparency */}
+        <aside className="flex flex-col gap-5">
+          <div className="flex flex-col items-center gap-3 rounded-3xl border border-sidebar-border bg-sidebar p-5 text-center sm:p-6">
+            <div className="flex items-center gap-2 text-sm font-semibold text-sidebar-fg-strong">
+              <QrCode className="size-4 text-[#0070ba]" aria-hidden />
+              <span>Scan to Donate via PayPal</span>
+            </div>
+            <div className="overflow-hidden rounded-2xl border border-sidebar-border bg-[#f5f7fa] p-2 shadow-sm">
+              <Image
+                src="/paypal-qr.jpg"
+                alt="PayPal donation QR code"
+                width={208}
+                height={208}
+                priority
+                className="h-48 w-48 rounded-xl object-contain sm:h-52 sm:w-52"
+              />
+            </div>
+            <p className="max-w-xs text-xs leading-relaxed text-sidebar-fg">
+              Open the PayPal app on your phone and scan this QR code to send a donation directly to{" "}
+              <strong className="font-semibold text-sidebar-fg-strong">{config.recipientName}</strong>.
+            </p>
           </div>
 
-          <ul className="space-y-3 text-xs leading-relaxed text-sidebar-fg sm:text-[13px]">
-            <li className="flex items-start gap-2.5 rounded-2xl bg-sidebar-accent/45 p-3.5">
-              <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-              <div>
-                <p className="font-semibold text-sidebar-fg-strong">100% Free, Ad-Free Forever</p>
-                <p className="mt-0.5">
-                  No pop-up ads, no account walls, and no usage limits on PDF, Image, Audio, or Multiplayer games.
-                </p>
-              </div>
-            </li>
-            <li className="flex items-start gap-2.5 rounded-2xl bg-sidebar-accent/45 p-3.5">
-              <Lock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
-              <div>
-                <p className="font-semibold text-sidebar-fg-strong">Handled Safely by PayPal</p>
-                <p className="mt-0.5">
-                  Payments process directly on PayPal&apos;s official encrypted checkout. Supporters can pay using a
-                  PayPal account or Credit/Debit Card, and we never touch card details.
-                </p>
-              </div>
-            </li>
-            <li className="flex items-start gap-2.5 rounded-2xl bg-sidebar-accent/45 p-3.5">
-              <Heart className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
-              <div>
-                <p className="font-semibold text-sidebar-fg-strong">Helps Keep Servers &amp; Relay Running</p>
-                <p className="mt-0.5">
-                  Donations directly support hosting, domain renewals, and continuous improvements across tools.
-                </p>
-              </div>
-            </li>
-          </ul>
+          <div className="flex flex-col gap-4 rounded-3xl border border-sidebar-border bg-sidebar p-5 sm:p-6">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-9 items-center justify-center rounded-xl bg-primary-soft text-primary">
+                <Sparkles className="size-4.5" aria-hidden />
+              </span>
+              <h3 className="text-base font-semibold text-sidebar-fg-strong">Why support {config.recipientName}?</h3>
+            </div>
+
+            <ul className="space-y-3 text-xs leading-relaxed text-sidebar-fg sm:text-[13px]">
+              <li className="flex items-start gap-2.5 rounded-2xl bg-sidebar-accent/45 p-3.5">
+                <ShieldCheck className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+                <div>
+                  <p className="font-semibold text-sidebar-fg-strong">100% Free, Ad-Free Forever</p>
+                  <p className="mt-0.5">
+                    No pop-up ads, no account walls, and no usage limits on PDF, Image, Audio, or Multiplayer games.
+                  </p>
+                </div>
+              </li>
+              <li className="flex items-start gap-2.5 rounded-2xl bg-sidebar-accent/45 p-3.5">
+                <Lock className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+                <div>
+                  <p className="font-semibold text-sidebar-fg-strong">Handled Safely by PayPal</p>
+                  <p className="mt-0.5">
+                    Payments process directly on PayPal&apos;s official encrypted checkout. Supporters can pay using a
+                    PayPal account or Credit/Debit Card, and we never touch card details.
+                  </p>
+                </div>
+              </li>
+              <li className="flex items-start gap-2.5 rounded-2xl bg-sidebar-accent/45 p-3.5">
+                <Heart className="mt-0.5 size-4 shrink-0 text-danger" aria-hidden />
+                <div>
+                  <p className="font-semibold text-sidebar-fg-strong">Helps Keep Servers &amp; Relay Running</p>
+                  <p className="mt-0.5">
+                    Donations directly support hosting, domain renewals, and continuous improvements across tools.
+                  </p>
+                </div>
+              </li>
+            </ul>
+          </div>
         </aside>
       </div>
     </div>
